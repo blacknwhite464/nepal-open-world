@@ -118,7 +118,7 @@ for (let i = 0; i < 85; i++) {
 const square = new THREE.Mesh(new THREE.PlaneGeometry(48, 38), mat(0xa58d70));
 square.rotation.x = -Math.PI / 2; square.position.set(0, .025, -34); proceduralDecorations.add(square);
 function pagoda(x, z, scale = 1) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); scene.add(g);
+  const g = new THREE.Group(); g.name = 'PROCEDURAL_PAGODA'; g.position.set(x, 0, z); g.scale.setScalar(scale); scene.add(g);
   box(g, 8, 1.1, 8, materials.brick, 0, .55, 0);
   for (let i = 0; i < 3; i++) {
     const y = 1.2 + i * 3.0, width = 7.1 - i * 1.55;
@@ -203,7 +203,7 @@ loadKathmanduOSM(scene).then(map => {
   generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
   generatedBuildingGroups.forEach(group => { group.visible = false; });
   proceduralDecorations.visible = false;
-  scene.traverse(object => { if (object.name === 'PROCEDURAL_LANDMARK_MARKER') object.visible = false; });
+  scene.traverse(object => { if (['PROCEDURAL_LANDMARK_MARKER', 'PROCEDURAL_PAGODA', 'PROCEDURAL_TRAFFIC'].includes(object.name)) object.visible = false; });
   buildings.length = 0;
   buildings.push(...map.collisionBounds);
   bike.position.set(map.spawn.x, 0, map.spawn.z);
@@ -341,7 +341,7 @@ function tryDiscover() {
 const traffic = [];
 const trafficMat = [mat(0xc64d35, .55), mat(0xe0b34e, .55), mat(0x426b83, .55), mat(0xd4d5ca, .55)];
 for (let i = 0; i < 8; i++) {
-  const car = new THREE.Group();
+  const car = new THREE.Group(); car.name = 'PROCEDURAL_TRAFFIC';
   const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, .85, 4.1), trafficMat[i % trafficMat.length]);
   body.position.y = .85; body.castShadow = true; car.add(body);
   const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, .8, 1.9), materials.blue);
