@@ -5,6 +5,9 @@ import { loadKathmanduOSM, geoToWorld } from './real-map.js';
 // NEPAL OPEN WORLD — original, procedural Kathmandu Valley prototype.
 const canvas = document.querySelector('#game-canvas');
 const scene = new THREE.Scene();
+const proceduralDecorations = new THREE.Group();
+proceduralDecorations.name = 'PROTOTYPE_DECORATIONS';
+scene.add(proceduralDecorations);
 scene.background = new THREE.Color(0x9db8c2);
 scene.fog = new THREE.Fog(0x9db8c2, 900, 5200);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 12000);
@@ -99,7 +102,7 @@ function resolveBuildingCollision(actor, radius) {
   }
 }
 function tree(x, z, scale = 1) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); scene.add(g);
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); proceduralDecorations.add(g);
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.22, .32, 2.2, 7), mat(0x66503b)); trunk.position.y = 1.1; trunk.castShadow = true; g.add(trunk);
   for (let i = 0; i < 3; i++) {
     const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.45 - i * .22, 1), materials.tree);
@@ -113,7 +116,7 @@ for (let i = 0; i < 85; i++) {
 
 // A central brick-paved chowk and a pagoda-inspired landmark.
 const square = new THREE.Mesh(new THREE.PlaneGeometry(48, 38), mat(0xa58d70));
-square.rotation.x = -Math.PI / 2; square.position.set(0, .025, -34); scene.add(square);
+square.rotation.x = -Math.PI / 2; square.position.set(0, .025, -34); proceduralDecorations.add(square);
 function pagoda(x, z, scale = 1) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); scene.add(g);
   box(g, 8, 1.1, 8, materials.brick, 0, .55, 0);
@@ -131,7 +134,7 @@ function sign(text, x, z) {
   const ctx = c.getContext('2d'); ctx.fillStyle = '#202b2b'; ctx.fillRect(0, 0, 512, 128);
   ctx.fillStyle = '#f1d7a3'; ctx.font = 'bold 42px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(text, 256, 80);
   const texture = new THREE.CanvasTexture(c); const m = new THREE.Mesh(new THREE.PlaneGeometry(13, 3.25), new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }));
-  m.position.set(x, 6, z); m.rotation.y = Math.PI; scene.add(m);
+  m.position.set(x, 6, z); m.rotation.y = Math.PI; proceduralDecorations.add(m);
 }
 sign('KATHMANDU  ·  काठमाडौँ', 0, -55);
 
@@ -139,11 +142,11 @@ sign('KATHMANDU  ·  काठमाडौँ', 0, -55);
 for (let i = 0; i < 18; i++) {
   const a = i / 18 * Math.PI * 2, r = 215 + Math.random() * 20;
   const hill = new THREE.Mesh(new THREE.ConeGeometry(28 + Math.random() * 20, 38 + Math.random() * 26, 7), mat(i % 2 ? 0x657c70 : 0x778b7b));
-  hill.position.set(Math.cos(a) * r, 12, Math.sin(a) * r); hill.scale.z = 1.6; hill.castShadow = true; scene.add(hill);
+  hill.position.set(Math.cos(a) * r, 12, Math.sin(a) * r); hill.scale.z = 1.6; hill.castShadow = true; proceduralDecorations.add(hill);
 }
 for (let i = 0; i < 9; i++) {
   const peak = new THREE.Mesh(new THREE.ConeGeometry(22 + Math.random() * 12, 55 + Math.random() * 25, 6), mat(0xc8d2d0));
-  peak.position.set(-185 + i * 46, 25, -270 - Math.random() * 25); peak.castShadow = true; scene.add(peak);
+  peak.position.set(-185 + i * 46, 25, -270 - Math.random() * 25); peak.castShadow = true; proceduralDecorations.add(peak);
 }
 
 // Detailed original street motorcycle with frame, engine, suspension and cockpit.
@@ -199,6 +202,8 @@ let realMapLoaded = false;
 loadKathmanduOSM(scene).then(map => {
   generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
   generatedBuildingGroups.forEach(group => { group.visible = false; });
+  proceduralDecorations.visible = false;
+  scene.traverse(object => { if (object.name === 'PROCEDURAL_LANDMARK_MARKER') object.visible = false; });
   buildings.length = 0;
   buildings.push(...map.collisionBounds);
   bike.position.set(map.spawn.x, 0, map.spawn.z);
@@ -275,6 +280,7 @@ const discovered = new Set(loadDiscoveredLandmarks());
 const landmarkMarkers = [];
 for (const place of landmarks) {
   const marker = new THREE.Group();
+  marker.name = 'PROCEDURAL_LANDMARK_MARKER';
   marker.position.set(place.x, 0, place.z);
   scene.add(marker);
   const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.2, .65, 8), materials.gold);
