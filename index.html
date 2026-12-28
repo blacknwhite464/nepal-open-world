@@ -37,6 +37,24 @@
       }
     }, 12000);
   </script>
+  <script>
+    // Surface browser runtime failures in the game itself instead of leaving a silent black screen.
+    (() => {
+      const show = (message) => {
+        let panel = document.getElementById('runtime-error');
+        if (!panel) {
+          panel = document.createElement('div');
+          panel.id = 'runtime-error';
+          panel.style.cssText = 'position:absolute;z-index:30;left:12px;right:12px;bottom:12px;max-height:34vh;overflow:auto;padding:12px;background:#3a1111;color:#fff;border:1px solid #ff7777;font:12px monospace;white-space:pre-wrap';
+          document.getElementById('app')?.appendChild(panel);
+        }
+        panel.textContent = 'GAME ERROR: ' + message;
+      };
+      window.addEventListener('error', e => show(e.message || e.error?.stack || 'Unknown script error'));
+      window.addEventListener('unhandledrejection', e => show(e.reason?.stack || e.reason?.message || String(e.reason)));
+      window.addEventListener('webglcontextlost', e => { e.preventDefault(); show('WebGL graphics context lost. Refresh the page or close other GPU-heavy tabs.'); }, true);
+    })();
+  </script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
