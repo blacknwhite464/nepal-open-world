@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { loadKathmanduOSM, loadKathmanduRasterMap, geoToWorld } from './real-map.js';
+import { loadKathmanduOSM, loadKathmanduRasterMap, loadKathmanduTerrain, geoToWorld } from './real-map.js';
 
 // NEPAL OPEN WORLD — original, procedural Kathmandu Valley prototype.
 const canvas = document.querySelector('#game-canvas');
@@ -37,6 +37,18 @@ const materials = {
 };
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 22000), materials.ground);
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShadow = true; scene.add(ground);
+
+// Replace the flat world floor with real elevation from the open Terrarium DEM.
+loadKathmanduTerrain(scene).then(result => {
+  ground.visible = false;
+  document.querySelector('.top-status').innerHTML =
+    '<span class="live-dot"></span> REAL 3D TERRAIN <span class="divider">/</span> KATHMANDU';
+  notify('Real Nepal elevation terrain loaded · ' + result.tileCount + ' terrain tiles');
+}).catch(error => {
+  console.warn('Real elevation terrain could not load:', error);
+  document.querySelector('.top-status').innerHTML =
+    '<span class="live-dot"></span> TERRAIN DATA UNAVAILABLE <span class="divider">/</span> KATHMANDU';
+});
 
 function box(parent, w, h, d, material, x, y, z, cast = true) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
