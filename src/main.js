@@ -334,7 +334,8 @@ function animate() {
   const p = actor.position;
   document.querySelector('#coordinates').textContent = (27.7172 + p.z * .00012).toFixed(4) + '° N · ' + (85.3240 + p.x * .00012).toFixed(4) + '° E';
   const d = Math.hypot(p.x, p.z + 34);
-  const nearbyLandmark = landmarks.find(place => Math.hypot(p.x - place.x, p.z - place.z) < 28);\n  document.querySelector('#location').textContent = nearbyLandmark ? nearbyLandmark.name : 'KATHMANDU VALLEY';
+  const nearbyLandmark = landmarks.find(place => Math.hypot(p.x - place.x, p.z - place.z) < 28);
+  document.querySelector('#location').textContent = nearbyLandmark ? nearbyLandmark.name : 'KATHMANDU VALLEY';
   if (toastTimer > 0 && (toastTimer -= dt) <= 0) toast.classList.remove('show');
   renderer.render(scene, camera);
 }
