@@ -216,9 +216,18 @@ function segment(group, a, b, width, material, y = null) {
   const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
   if (length < 0.5) return;
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.13, length + 0.35), material);
-  const groundY = y === null ? (getKathmanduElevationAtWorld(a.x, a.z) + getKathmanduElevationAtWorld(b.x, b.z)) / 2 + 0.08 : y;
-  mesh.position.set((a.x + b.x) / 2, groundY, (a.z + b.z) / 2);
-  mesh.rotation.y = Math.atan2(dx, dz);
+  mesh.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
+  if (y === null) {
+    const heightA = getKathmanduElevationAtWorld(a.x, a.z);
+    const heightB = getKathmanduElevationAtWorld(b.x, b.z);
+    mesh.position.y = (heightA + heightB) / 2 + 0.08;
+    // Rotate the road segment along the actual DEM slope as well as its map bearing.
+    const direction = new THREE.Vector3(dx, heightB - heightA, dz).normalize();
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
+  } else {
+    mesh.position.y = y;
+    mesh.rotation.y = Math.atan2(dx, dz);
+  }
   group.add(mesh);
 }
 function polygonMesh(points, material, y) {
