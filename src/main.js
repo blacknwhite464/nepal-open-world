@@ -11,10 +11,12 @@ scene.add(proceduralDecorations);
 scene.background = new THREE.Color(0x9db8c2);
 scene.fog = new THREE.Fog(0x9db8c2, 1800, 14500);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 30000);
+camera.position.set(0, 7, 48);
+camera.lookAt(0, 1.2, 36);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = false; // Keep the first playable build stable on a wide range of GPUs.
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -40,7 +42,8 @@ ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShado
 
 // Replace the flat world floor with real elevation from the open Terrarium DEM.
 loadKathmanduTerrain(scene).then(result => {
-  ground.visible = false;
+  // Keep a visible base plane beneath DEM tiles so a bad/partial terrain tile cannot leave a black void.
+  ground.visible = true;
   document.querySelector('.top-status').innerHTML =
     '<span class="live-dot"></span> REAL 3D TERRAIN <span class="divider">/</span> KATHMANDU';
   notify('Real Nepal elevation terrain loaded · ' + result.tileCount + ' terrain tiles');
