@@ -305,6 +305,7 @@ function toggleMode() {
   document.querySelector('#vehicle-label').textContent = riding ? 'CITY MOTORCYCLE' : 'KATHMANDU EXPLORER';
   notify(riding ? 'Back on the motorcycle.' : 'You are now exploring on foot.');
 }
+function toggleCamera() { cameraMode = cameraMode === 'chase' ? 'rider' : 'chase'; notify(cameraMode === 'rider' ? 'Rider-eye camera.' : 'Chase camera.'); }
 function setKey(k, down) { if (down) keys.add(k); else keys.delete(k); }
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); setKey(k, true);
@@ -312,7 +313,7 @@ addEventListener('keydown', e => {
   if (k === 'e' && !e.repeat) toggleMode();
   if (k === 'm' && !e.repeat) document.querySelector('#map-panel').classList.toggle('open');
   if (k === 'f' && !e.repeat) tryDiscover();
-  if (k === 'c' && !e.repeat) { cameraMode = cameraMode === 'chase' ? 'rider' : 'chase'; notify(cameraMode === 'rider' ? 'Rider-eye camera.' : 'Chase camera.'); }
+  if (k === 'c' && !e.repeat) toggleCamera();
   if (k === 'escape') document.querySelector('#map-panel').classList.remove('open');
 });
 addEventListener('keyup', e => setKey(e.key.toLowerCase(), false));
@@ -325,6 +326,7 @@ for (const btn of document.querySelectorAll('[data-key]')) {
 document.querySelector('#mobile-brake').addEventListener('pointerdown', () => setKey(' ', true));
 document.querySelector('#mobile-brake').addEventListener('pointerup', () => setKey(' ', false));
 document.querySelector('#mobile-toggle').addEventListener('click', toggleMode);
+document.querySelector('#mobile-camera')?.addEventListener('click', toggleCamera);
 
 
 // Landmark discovery and ambient traffic systems.
@@ -489,7 +491,7 @@ function animate() {
   const actorHeading = riding ? heading : walkHeading;
   const dist = riding ? 10 : 7;
   if (riding && cameraMode === 'rider') {
-    desiredCam.set(actor.position.x, actor.position.y + 2.55, actor.position.z);
+    desiredCam.set(actor.position.x - Math.sin(actorHeading) * .38, actor.position.y + 2.64, actor.position.z - Math.cos(actorHeading) * .38);
   } else {
     desiredCam.set(actor.position.x - Math.sin(actorHeading) * dist, actor.position.y + (riding ? 5.2 : 4.2), actor.position.z - Math.cos(actorHeading) * dist);
   }
