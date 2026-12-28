@@ -3,8 +3,8 @@ import * as THREE from 'three';
 // Central Kathmandu is loaded first as a compact OpenStreetMap area for a faster first render.
 export const MAP_CENTER = { lat: 27.7048, lon: 85.3076 };
 // Cover Kathmandu, Swayambhu, Patan, Pashupatinath and Boudhanath in one playable valley.
-const VALLEY_BOUNDS = { south: 27.66, west: 85.27, north: 27.75, east: 85.38 };
-const TILE_ROWS = 2, TILE_COLS = 2;
+const VALLEY_BOUNDS = { south: 27.635, west: 85.245, north: 27.775, east: 85.405 };
+const TILE_ROWS = 2, TILE_COLS = 2; // Four large real-data sectors cover the Kathmandu urban valley.
 // Raster street tiles provide an immediate, recognizable real map even when Overpass vector data is slow.
 export function loadKathmanduRasterMap(scene) {
   const zoom = 14;
@@ -20,8 +20,8 @@ export function loadKathmanduRasterMap(scene) {
   const loader = new THREE.TextureLoader();
   loader.crossOrigin = 'anonymous';
   const jobs = [];
-  for (let dy = -2; dy <= 2; dy++) {
-    for (let dx = -2; dx <= 2; dx++) {
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
       const tx = Math.floor(centerX) + dx;
       const ty = Math.floor(centerY) + dy;
       const url = `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`;
