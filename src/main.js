@@ -224,7 +224,7 @@ loadKathmanduOSM(scene).then(map => {
   document.querySelector('#loading')?.classList.add('done');
   setTimeout(() => document.querySelector('#loading')?.remove(), 500);
   document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL OSM MAP <span class="divider">/</span> KATHMANDU';
-  notify('Real OSM map loaded · ' + map.loadedTiles + '/9 sectors · ' + map.roadCount.toLocaleString() + ' road segments · ' + map.buildingCount.toLocaleString() + ' buildings' + (map.failedTiles ? ' · ' + map.failedTiles + ' sectors unavailable' : '') + '.');
+  notify('Real OSM map loaded · ' + map.loadedTiles + ' map sector(s) · ' + map.roadCount.toLocaleString() + ' road segments · ' + map.buildingCount.toLocaleString() + ' buildings' + (map.failedTiles ? ' · ' + map.failedTiles + ' sectors unavailable' : '') + '.');
 }).catch(error => {
   console.error('OpenStreetMap load failed:', error);
   document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> MAP OFFLINE <span class="divider">/</span> RETRY ON REFRESH';
