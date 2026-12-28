@@ -11,7 +11,7 @@ const OVERPASS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter'
 ];
-const BBOX = '27.680,85.285,27.735,85.345';
+const BBOX = '27.675,85.285,27.735,85.370';
 const query = `[out:json][timeout:35];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian)$"](${BBOX});way["building"](${BBOX}););out body;>;out skel qt;`;
 
 function roadWidth(highway) {
