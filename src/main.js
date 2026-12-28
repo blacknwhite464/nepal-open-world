@@ -41,7 +41,7 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 22000), materials.g
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShadow = true; scene.add(ground);
 
 // Replace the flat world floor with real elevation from the open Terrarium DEM.
-loadKathmanduTerrain(scene).then(result => {
+const terrainReady = loadKathmanduTerrain(scene).then(result => {
   // Keep a visible base plane beneath DEM tiles so a bad/partial terrain tile cannot leave a black void.
   ground.visible = true;
   document.querySelector('.top-status').innerHTML =
@@ -274,7 +274,7 @@ const mapLoadingFailsafe = setTimeout(() => {
     document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> MAP CONNECTING <span class="divider">/</span> KATHMANDU';
   }
 }, 32000);
-loadKathmanduOSM(scene).then(map => {
+terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
   generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
   generatedBuildingGroups.forEach(group => { group.visible = false; });
   proceduralDecorations.visible = false;
