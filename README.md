@@ -48,3 +48,13 @@ The production site is generated in `dist/` and can be deployed to any static ho
 
 ## Asset and map policy
 The current world is procedurally generated and uses original geometry/materials. Future real-world map data, photographs, sounds and models must be sourced with appropriate licenses and attribution. The current coordinates in the HUD are illustrative game coordinates, not GPS navigation.
+
+
+## Real Kathmandu map (in progress)
+- The game now requests real Kathmandu road centerlines and mapped building footprints from OpenStreetMap's Overpass API for the central valley play area.
+- Real road/building geometry replaces the original procedural street grid when the map data loads.
+- OpenStreetMap contributors must be credited when distributing map-derived data. The map requires an internet connection and may fall back to the prototype scene if the Overpass services are unavailable.
+- The motorcycle is still a temporary original prototype model. A properly licensed, detailed 3D motorcycle asset and realistic riding physics are the next vehicle milestone.
+- The current map extract is a first playable Kathmandu-area region, not yet a complete, continuously streamed Nepal map.
+
+Data source: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
