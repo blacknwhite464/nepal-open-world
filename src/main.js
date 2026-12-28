@@ -175,6 +175,7 @@ addEventListener('keydown', e => {
   if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
   if (k === 'e' && !e.repeat) toggleMode();
   if (k === 'm' && !e.repeat) document.querySelector('#map-panel').classList.toggle('open');
+  if (k === 'f' && !e.repeat) tryDiscover();
   if (k === 'escape') document.querySelector('#map-panel').classList.remove('open');
 });
 addEventListener('keyup', e => setKey(e.key.toLowerCase(), false));
@@ -238,11 +239,12 @@ function animate() {
   const look = new THREE.Vector3(actor.position.x + Math.sin(actorHeading) * 2, actor.position.y + 1.2, actor.position.z + Math.cos(actorHeading) * 2);
   camera.lookAt(look);
   updateClock(dt);
+  updateTraffic(dt);
   document.querySelector('#speed').textContent = String(Math.round(Math.abs(speed))).padStart(3, '0');
   const p = actor.position;
   document.querySelector('#coordinates').textContent = (27.7172 + p.z * .00012).toFixed(4) + '° N · ' + (85.3240 + p.x * .00012).toFixed(4) + '° E';
   const d = Math.hypot(p.x, p.z + 34);
-  document.querySelector('#location').textContent = d < 33 ? 'DURBAR SQUARE' : Math.hypot(p.x, p.z) < 45 ? 'OLD KATHMANDU' : 'KATHMANDU VALLEY';
+  document.querySelector('#location').textContent = d < 33 ? 'DURBAR SQUARE' : Math.hypot(p.x+150,p.z+115)<28 ? 'SWAYAMBHUNATH' : Math.hypot(p.x-150,p.z+105)<30 ? 'BOUDHANATH' : Math.hypot(p.x,p.z) < 45 ? 'OLD KATHMANDU' : 'KATHMANDU VALLEY';
   if (toastTimer > 0 && (toastTimer -= dt) <= 0) toast.classList.remove('show');
   renderer.render(scene, camera);
 }
