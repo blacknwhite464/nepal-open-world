@@ -279,9 +279,9 @@ loadKathmanduOSM(scene).then(map => {
   generatedBuildingGroups.forEach(group => { group.visible = false; });
   proceduralDecorations.visible = false;
   scene.traverse(object => { if (['PROCEDURAL_LANDMARK_MARKER', 'PROCEDURAL_PAGODA', 'PROCEDURAL_TRAFFIC'].includes(object.name)) object.visible = false; });
-  // The detailed vector streets/buildings now replace the temporary flat raster basemap.
+  // Keep the real OSM raster street labels/blocks visible beneath detailed vector roads and buildings.
   const rasterBasemap = scene.getObjectByName('REAL_OPENSTREETMAP_RASTER_TILES');
-  if (rasterBasemap) rasterBasemap.visible = false;
+  if (rasterBasemap) rasterBasemap.visible = true;
   buildings.length = 0;
   buildings.push(...map.collisionBounds);
   bike.position.set(map.spawn.x, 0, map.spawn.z);
