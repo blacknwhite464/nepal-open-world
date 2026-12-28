@@ -199,6 +199,17 @@ bike.position.set(0, 0, 36);
 
 // Replace the placeholder street grid with real OpenStreetMap roads and building footprints.
 let realMapLoaded = false;
+// Never trap the player on a loading screen if public map servers are slow.
+// The procedural prototype remains playable while the real map request continues.
+const mapLoadingFailsafe = setTimeout(() => {
+  const overlay = document.querySelector('#loading');
+  if (!realMapLoaded && overlay) {
+    document.querySelector('#loading .loading-sub').textContent = 'Map servers are slow. You can start exploring while we retry in the background.';
+    overlay.classList.add('done');
+    setTimeout(() => overlay.remove(), 700);
+    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> MAP CONNECTING <span class="divider">/</span> KATHMANDU';
+  }
+}, 32000);
 loadKathmanduOSM(scene).then(map => {
   generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
   generatedBuildingGroups.forEach(group => { group.visible = false; });
@@ -209,6 +220,7 @@ loadKathmanduOSM(scene).then(map => {
   bike.position.set(map.spawn.x, 0, map.spawn.z);
   person.position.copy(bike.position);
   realMapLoaded = true;
+  clearTimeout(mapLoadingFailsafe);
   document.querySelector('#loading')?.classList.add('done');
   setTimeout(() => document.querySelector('#loading')?.remove(), 500);
   document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL OSM MAP <span class="divider">/</span> KATHMANDU';
