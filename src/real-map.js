@@ -32,7 +32,7 @@ async function fetchTile(south, west, north, east) {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body: 'data=' + encodeURIComponent(tileQuery(bbox)),
-        signal: AbortSignal.timeout(18000)
+        signal: AbortSignal.timeout(7000)
       });
       if (!response.ok) throw new Error('OpenStreetMap server returned ' + response.status);
       return await response.json();
@@ -82,16 +82,20 @@ export async function loadKathmanduOSM(scene) {
   const orderedJobs = [tileJobs[centerIndex], ...tileJobs.filter((_, index) => index !== centerIndex)];
   const tileResults = [];
   const tileErrors = [];
-  // Keep requests small and independent: one overloaded Overpass sector must not
-  // prevent the rest of the real map from appearing.
-  for (let i = 0; i < orderedJobs.length; i += 4) {
-    const batch = await Promise.allSettled(orderedJobs.slice(i, i + 4).map(tile =>
-      fetchTile(tile.south, tile.west, tile.north, tile.east)
-    ));
-    for (const result of batch) {
-      if (result.status === 'fulfilled') tileResults.push(result.value);
-      else tileErrors.push(result.reason?.message || 'A map sector failed');
-    }
+  // Load the central Kathmandu sector first, then request the surrounding
+  // sectors together. Each endpoint has a short timeout so the game cannot
+  // remain behind the loading screen indefinitely.
+  const central = await Promise.allSettled([
+    fetchTile(orderedJobs[0].south, orderedJobs[0].west, orderedJobs[0].north, orderedJobs[0].east)
+  ]);
+  if (central[0].status === 'fulfilled') tileResults.push(central[0].value);
+  else tileErrors.push(central[0].reason?.message || 'Central Kathmandu sector failed');
+  const outer = await Promise.allSettled(orderedJobs.slice(1).map(tile =>
+    fetchTile(tile.south, tile.west, tile.north, tile.east)
+  ));
+  for (const result of outer) {
+    if (result.status === 'fulfilled') tileResults.push(result.value);
+    else tileErrors.push(result.reason?.message || 'A map sector failed');
   }
   if (!tileResults.length) throw new Error('All OpenStreetMap sectors failed: ' + tileErrors.join('; '));
 
