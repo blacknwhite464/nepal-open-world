@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { loadKathmanduOSM, geoToWorld } from './real-map.js';
+import { loadKathmanduOSM, loadKathmanduRasterMap, geoToWorld } from './real-map.js';
 
 // NEPAL OPEN WORLD — original, procedural Kathmandu Valley prototype.
 const canvas = document.querySelector('#game-canvas');
@@ -196,6 +196,15 @@ const headlight=new THREE.Mesh(new THREE.SphereGeometry(.22,18,12),lamp); headli
 const fender=new THREE.Mesh(new THREE.TorusGeometry(.48,.075,8,24,Math.PI),red); fender.rotation.y=Math.PI/2; fender.position.set(0,.58,-1.1); bikeFrame.add(fender);
 const tailLamp=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.12),lamp); tailLamp.position.set(0,1.48,1.23); bikeFrame.add(tailLamp);
 bike.position.set(0, 0, 36);
+
+// Show real OpenStreetMap street-map tiles immediately; vector building/road geometry follows when available.
+loadKathmanduRasterMap(scene).then(result => {
+  generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
+  generatedBuildingGroups.forEach(group => { group.visible = false; });
+  proceduralDecorations.visible = false;
+  document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL MAP TILES ' + result.loadedTiles + '/9 <span class="divider">/</span> KATHMANDU';
+  if (result.loadedTiles) notify('Real Kathmandu street map displayed. Loading detailed roads and buildings...');
+}).catch(error => console.error('Raster map loading failed:', error));
 
 // Replace the placeholder street grid with real OpenStreetMap roads and building footprints.
 let realMapLoaded = false;
