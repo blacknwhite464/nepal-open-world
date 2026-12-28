@@ -32,7 +32,7 @@ async function fetchTile(south, west, north, east) {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body: 'data=' + encodeURIComponent(tileQuery(bbox)),
-        signal: AbortSignal.timeout(40000)
+        signal: AbortSignal.timeout(18000)
       });
       if (!response.ok) throw new Error('OpenStreetMap server returned ' + response.status);
       return await response.json();
@@ -84,8 +84,8 @@ export async function loadKathmanduOSM(scene) {
   const tileErrors = [];
   // Keep requests small and independent: one overloaded Overpass sector must not
   // prevent the rest of the real map from appearing.
-  for (let i = 0; i < orderedJobs.length; i += 2) {
-    const batch = await Promise.allSettled(orderedJobs.slice(i, i + 2).map(tile =>
+  for (let i = 0; i < orderedJobs.length; i += 4) {
+    const batch = await Promise.allSettled(orderedJobs.slice(i, i + 4).map(tile =>
       fetchTile(tile.south, tile.west, tile.north, tile.east)
     ));
     for (const result of batch) {
