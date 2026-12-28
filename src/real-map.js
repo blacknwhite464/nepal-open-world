@@ -2,9 +2,9 @@ import * as THREE from 'three';
 
 // Central Kathmandu is loaded first as a compact OpenStreetMap area for a faster first render.
 export const MAP_CENTER = { lat: 27.7048, lon: 85.3076 };
-// Start with a compact central-Kathmandu area so the first real map appears quickly.
-const VALLEY_BOUNDS = { south: 27.68, west: 85.27, north: 27.74, east: 85.35 };
-const TILE_ROWS = 1, TILE_COLS = 1;
+// Cover Kathmandu, Swayambhu, Patan, Pashupatinath and Boudhanath in one playable valley.
+const VALLEY_BOUNDS = { south: 27.66, west: 85.27, north: 27.75, east: 85.38 };
+const TILE_ROWS = 2, TILE_COLS = 2;
 // Raster street tiles provide an immediate, recognizable real map even when Overpass vector data is slow.
 export function loadKathmanduRasterMap(scene) {
   const zoom = 14;
@@ -20,8 +20,8 @@ export function loadKathmanduRasterMap(scene) {
   const loader = new THREE.TextureLoader();
   loader.crossOrigin = 'anonymous';
   const jobs = [];
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
       const tx = Math.floor(centerX) + dx;
       const ty = Math.floor(centerY) + dy;
       const url = `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`;
@@ -95,7 +95,8 @@ export async function loadKathmanduTerrain(scene) {
   const group = new THREE.Group();
   group.name = 'REAL_NEPAL_DIGITAL_ELEVATION_TERRAIN';
   const segments = 64;
-  const verticalScale = 1.15;
+  // Keep relief readable while allowing the OSM street mesh to sit close to the valley floor.
+  const verticalScale = 0.22;
   for (const tile of tiles) {
     const positions = [], uvs = [], indices = [];
     for (let iy = 0; iy <= segments; iy++) {
@@ -207,7 +208,9 @@ export async function loadKathmanduOSM(scene) {
   }
   // Request the central Kathmandu sector first so the playable city core is
   // prioritized before the outer valley sectors.
-  const centerIndex = Math.floor(TILE_ROWS / 2) * TILE_COLS + Math.floor(TILE_COLS / 2);
+  const centerRow = Math.min(TILE_ROWS - 1, Math.floor((MAP_CENTER.lat - VALLEY_BOUNDS.south) / (VALLEY_BOUNDS.north - VALLEY_BOUNDS.south) * TILE_ROWS));
+  const centerCol = Math.min(TILE_COLS - 1, Math.floor((MAP_CENTER.lon - VALLEY_BOUNDS.west) / (VALLEY_BOUNDS.east - VALLEY_BOUNDS.west) * TILE_COLS));
+  const centerIndex = centerRow * TILE_COLS + centerCol;
   const orderedJobs = [tileJobs[centerIndex], ...tileJobs.filter((_, index) => index !== centerIndex)];
   const tileResults = [];
   const tileErrors = [];
