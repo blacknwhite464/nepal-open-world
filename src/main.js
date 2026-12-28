@@ -218,6 +218,7 @@ bikeFrame.add(rider);
 const jacket = new THREE.MeshStandardMaterial({ color: 0x263f4a, roughness: .78 });
 const trousers = new THREE.MeshStandardMaterial({ color: 0x20272c, roughness: .9 });
 const helmetMat = new THREE.MeshStandardMaterial({ color: 0xc9a45f, metalness: .12, roughness: .42 });
+const skin = mat(0xb9825f); // Declare before the rider head is constructed.
 const visorMat = new THREE.MeshStandardMaterial({ color: 0x17252b, metalness: .55, roughness: .2 });
 const riderBody = new THREE.Mesh(new THREE.CapsuleGeometry(.31,.58,5,10),jacket);
 riderBody.position.set(0,2.02,.32); riderBody.rotation.x=-.2; riderBody.castShadow=true; rider.add(riderBody);
@@ -302,7 +303,7 @@ loadKathmanduOSM(scene).then(map => {
 
 // Pedestrian avatar.
 const person = new THREE.Group(); scene.add(person);
-const skin = mat(0xb9825f), shirt = mat(0x315b63), pants = mat(0x30343d);
+const shirt = mat(0x315b63), pants = mat(0x30343d);
 const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.32, .65, 4, 8), shirt); torso.position.y = 1.2; torso.castShadow = true; person.add(torso);
 const head = new THREE.Mesh(new THREE.SphereGeometry(.24, 16, 12), skin); head.position.y = 1.92; person.add(head);
 const legL = box(person, .2, .7, .22, pants, -.16, .45, 0), legR = box(person, .2, .7, .22, pants, .16, .45, 0);
