@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import './style.css';
+import { loadKathmanduOSM, geoToWorld } from './real-map.js';
 
 // NEPAL OPEN WORLD — original, procedural Kathmandu Valley prototype.
 const canvas = document.querySelector('#game-canvas');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9db8c2);
-scene.fog = new THREE.Fog(0x9db8c2, 95, 310);
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 900);
+scene.fog = new THREE.Fog(0x9db8c2, 900, 5200);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 12000);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
 renderer.setSize(innerWidth, innerHeight);
@@ -31,20 +32,21 @@ const materials = {
   dark: mat(0x303638), roof: mat(0x60463b), green: mat(0x42664a),
   tree: mat(0x47704c), gold: mat(0xc59a52), blue: mat(0x496c7d)
 };
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), materials.ground);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(10000, 10000), materials.ground);
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShadow = true; scene.add(ground);
 
 function box(parent, w, h, d, material, x, y, z, cast = true) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
   mesh.position.set(x, y, z); mesh.castShadow = cast; mesh.receiveShadow = true; parent.add(mesh); return mesh;
 }
+const generatedRoadMeshes = [];
 function road(x, z, w, d, horizontal = true) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), materials.road);
-  mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, 0.005, z); mesh.receiveShadow = true; scene.add(mesh);
+  mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, 0.005, z); mesh.receiveShadow = true; scene.add(mesh); generatedRoadMeshes.push(mesh);
   const len = horizontal ? w : d;
   for (let p = -len / 2 + 4; p < len / 2; p += 11) {
     const dash = new THREE.Mesh(new THREE.PlaneGeometry(horizontal ? 3.8 : 0.13, horizontal ? 0.13 : 3.8), materials.line);
-    dash.rotation.x = -Math.PI / 2; dash.position.set(x + (horizontal ? p : 0), 0.018, z + (horizontal ? 0 : p)); scene.add(dash);
+    dash.rotation.x = -Math.PI / 2; dash.position.set(x + (horizontal ? p : 0), 0.018, z + (horizontal ? 0 : p)); scene.add(dash); generatedRoadMeshes.push(dash);
   }
 }
 road(0, 0, 500, 13, true); road(0, 0, 13, 500, false);
@@ -52,8 +54,9 @@ road(0, -72, 300, 9, true); road(72, 0, 9, 300, false);
 road(-78, 0, 9, 260, false); road(0, 82, 280, 9, true);
 
 const buildings = [];
+const generatedBuildingGroups = [];
 function house(x, z, w, d, floors = 2, style = 0) {
-  const group = new THREE.Group(); group.position.set(x, 0, z); scene.add(group);
+  const group = new THREE.Group(); group.position.set(x, 0, z); scene.add(group); generatedBuildingGroups.push(group);
   const wall = [materials.brick, materials.plaster, materials.white, mat(0xb88b68), mat(0xb6a28b)][style % 5];
   const h = floors * 3.25;
   box(group, w, h, d, wall, 0, h / 2, 0);
@@ -167,6 +170,24 @@ const handle = box(bikeFrame, 1.05, .08, .08, metal, 0, 1.55, 1.05);
 cylinder(bikeFrame, .16, .14, materials.gold, 0, 1.2, 1.1, 'z');
 bike.position.set(0, 0, 36);
 
+// Replace the placeholder street grid with real OpenStreetMap roads and building footprints.
+let realMapLoaded = false;
+loadKathmanduOSM(scene).then(map => {
+  generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
+  generatedBuildingGroups.forEach(group => { group.visible = false; });
+  buildings.length = 0;
+  buildings.push(...map.collisionBounds);
+  bike.position.set(map.spawn.x, 0, map.spawn.z);
+  person.position.copy(bike.position);
+  realMapLoaded = true;
+  document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL OSM MAP <span class="divider">/</span> KATHMANDU';
+  notify('Real Kathmandu map loaded · ' + map.roadCount.toLocaleString() + ' road segments · ' + map.buildingCount.toLocaleString() + ' building footprints.');
+}).catch(error => {
+  console.error('OpenStreetMap load failed:', error);
+  document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> MAP OFFLINE <span class="divider">/</span> RETRY ON REFRESH';
+  notify('Real map could not load. Check internet and refresh to retry.');
+});
+
 // Pedestrian avatar.
 const person = new THREE.Group(); scene.add(person);
 const skin = mat(0xb9825f), shirt = mat(0x315b63), pants = mat(0x30343d);
@@ -210,11 +231,11 @@ document.querySelector('#mobile-toggle').addEventListener('click', toggleMode);
 
 // Landmark discovery and ambient traffic systems.
 const landmarks = [
-  { name: 'KATHMANDU DURBAR SQUARE', x: 0, z: -34, radius: 20, kind: 'pagoda' },
-  { name: 'SWAYAMBHUNATH', x: -150, z: -115, radius: 22, kind: 'stupa' },
-  { name: 'BOUDHANATH', x: 150, z: -105, radius: 24, kind: 'stupa' },
-  { name: 'PASHUPATINATH', x: 140, z: 120, radius: 22, kind: 'pagoda' },
-  { name: 'PATAN DURBAR SQUARE', x: -135, z: 115, radius: 22, kind: 'pagoda' }
+  { name: 'KATHMANDU DURBAR SQUARE', ...geoToWorld(27.7048, 85.3076), radius: 38, kind: 'pagoda' },
+  { name: 'SWAYAMBHUNATH', ...geoToWorld(27.7149, 85.2906), radius: 55, kind: 'stupa' },
+  { name: 'BOUDHANATH', ...geoToWorld(27.7215, 85.3620), radius: 55, kind: 'stupa' },
+  { name: 'PASHUPATINATH', ...geoToWorld(27.7105, 85.3488), radius: 55, kind: 'pagoda' },
+  { name: 'PATAN DURBAR SQUARE', ...geoToWorld(27.6822, 85.3250), radius: 55, kind: 'pagoda' }
 ];
 const SAVE_KEY = 'nepal-open-world-save-v1';
 function loadDiscoveredLandmarks() {
@@ -340,10 +361,10 @@ function animate() {
     else speed *= Math.pow(.965, dt * 60);
     if (keys.has(' ')) speed *= Math.pow(.82, dt * 60);
     if (Math.abs(speed) > .4) heading += (left ? 1 : 0) * dt * Math.sign(speed) * Math.min(1.9, Math.abs(speed) / 12) - (right ? 1 : 0) * dt * Math.sign(speed) * Math.min(1.9, Math.abs(speed) / 12);
-    bike.position.x += Math.sin(heading) * speed * dt * .22;
-    bike.position.z += Math.cos(heading) * speed * dt * .22;
-    bike.position.x = THREE.MathUtils.clamp(bike.position.x, -235, 235);
-    bike.position.z = THREE.MathUtils.clamp(bike.position.z, -235, 235);
+    bike.position.x += Math.sin(heading) * (speed / 3.6) * dt;
+    bike.position.z += Math.cos(heading) * (speed / 3.6) * dt;
+    bike.position.x = THREE.MathUtils.clamp(bike.position.x, -3500, 3500);
+    bike.position.z = THREE.MathUtils.clamp(bike.position.z, -3000, 3000);
     resolveBuildingCollision(bike, 1.45);
     bike.rotation.y = heading;
     bikeFrame.rotation.z = THREE.MathUtils.clamp((left ? .16 : 0) - (right ? .16 : 0), -.2, .2);
@@ -354,8 +375,8 @@ function animate() {
     person.rotation.y = walkHeading;
     person.position.x += Math.sin(walkHeading) * move * dt * 7;
     person.position.z += Math.cos(walkHeading) * move * dt * 7;
-    person.position.x = THREE.MathUtils.clamp(person.position.x, -235, 235);
-    person.position.z = THREE.MathUtils.clamp(person.position.z, -235, 235);
+    person.position.x = THREE.MathUtils.clamp(person.position.x, -3500, 3500);
+    person.position.z = THREE.MathUtils.clamp(person.position.z, -3000, 3000);
     resolveBuildingCollision(person, .48);
     person.position.y = Math.abs(Math.sin(performance.now() * .012)) * (move ? .07 : 0);
     legL.rotation.x = move ? Math.sin(performance.now() * .012) * .6 : 0;
@@ -372,7 +393,7 @@ function animate() {
   updateTraffic(dt);
   document.querySelector('#speed').textContent = String(Math.round(Math.abs(speed))).padStart(3, '0');
   const p = actor.position;
-  document.querySelector('#coordinates').textContent = (27.7172 + p.z * .00012).toFixed(4) + '° N · ' + (85.3240 + p.x * .00012).toFixed(4) + '° E';
+  document.querySelector('#coordinates').textContent = (27.7048 - p.z / 110540).toFixed(5) + '° N · ' + (85.3076 + p.x / (111320 * Math.cos(27.7048 * Math.PI / 180))).toFixed(5) + '° E';
   const d = Math.hypot(p.x, p.z + 34);
   const nearbyLandmark = landmarks.find(place => Math.hypot(p.x - place.x, p.z - place.z) < 28);
   document.querySelector('#location').textContent = nearbyLandmark ? nearbyLandmark.name : 'KATHMANDU VALLEY';
