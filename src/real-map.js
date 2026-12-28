@@ -68,7 +68,9 @@ export async function loadKathmanduTerrain(scene) {
 
   // Try both standard AWS S3 URL styles; tolerate an individual missing tile.
   const loadTile = async (x, y) => {
+    const localTile = `${import.meta.env.BASE_URL}terrain/${x}_${y}.png`;
     const urls = [
+      localTile,
       `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${zoom}/${x}/${y}.png`,
       `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${zoom}/${x}/${y}.png`
     ];
