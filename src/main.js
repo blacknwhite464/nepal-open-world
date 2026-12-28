@@ -504,7 +504,7 @@ function animate() {
     person.position.z = THREE.MathUtils.clamp(person.position.z, -11000, 10000);
     person.position.y = getKathmanduElevationAtWorld(person.position.x, person.position.z);
     resolveBuildingCollision(person, .48);
-    person.position.y = Math.abs(Math.sin(performance.now() * .012)) * (move ? .07 : 0);
+    person.position.y += Math.abs(Math.sin(performance.now() * .012)) * (move ? .07 : 0);
     legL.rotation.x = move ? Math.sin(performance.now() * .012) * .6 : 0;
     legR.rotation.x = -legL.rotation.x;
   }
