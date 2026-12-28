@@ -46,8 +46,11 @@ loadKathmanduTerrain(scene).then(result => {
   notify('Real Nepal elevation terrain loaded · ' + result.tileCount + ' terrain tiles');
 }).catch(error => {
   console.warn('Real elevation terrain could not load:', error);
+  // Keep the playable ground visible whenever DEM tiles cannot be decoded.
+  ground.visible = true;
   document.querySelector('.top-status').innerHTML =
-    '<span class="live-dot"></span> TERRAIN DATA UNAVAILABLE <span class="divider">/</span> KATHMANDU';
+    '<span class="live-dot"></span> TERRAIN FALLBACK <span class="divider">/</span> KATHMANDU';
+  notify('Elevation data unavailable. Kathmandu map fallback is active.');
 });
 
 function box(parent, w, h, d, material, x, y, z, cast = true) {
@@ -238,12 +241,21 @@ bike.position.set(0, 0, 36);
 
 // Show real OpenStreetMap street-map tiles immediately; vector building/road geometry follows when available.
 loadKathmanduRasterMap(scene).then(result => {
-  generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
-  generatedBuildingGroups.forEach(group => { group.visible = false; });
-  proceduralDecorations.visible = false;
-  document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL MAP TILES ' + result.loadedTiles + '/9 <span class="divider">/</span> KATHMANDU';
-  if (result.loadedTiles) notify('Real Kathmandu street map displayed. Loading detailed roads and buildings...');
-}).catch(error => console.error('Raster map loading failed:', error));
+  if (result.loadedTiles > 0) {
+    generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
+    generatedBuildingGroups.forEach(group => { group.visible = false; });
+    proceduralDecorations.visible = false;
+    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL MAP TILES ' + result.loadedTiles + '/25 <span class="divider">/</span> KATHMANDU';
+    notify('Kathmandu street map tiles displayed. Loading detailed roads and buildings...');
+  } else {
+    // A failed raster request must never hide the playable Kathmandu fallback.
+    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> KATHMANDU MAP FALLBACK';
+    notify('Map tiles unavailable. Local Kathmandu world remains playable.');
+  }
+}).catch(error => {
+  console.error('Raster map loading failed:', error);
+  document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> KATHMANDU MAP FALLBACK';
+});
 
 // Replace the placeholder street grid with real OpenStreetMap roads and building footprints.
 let realMapLoaded = false;
@@ -278,11 +290,14 @@ loadKathmanduOSM(scene).then(map => {
   notify('Real OSM map loaded · ' + map.loadedTiles + ' map sector(s) · ' + map.roadCount.toLocaleString() + ' road segments · ' + map.buildingCount.toLocaleString() + ' buildings' + (map.failedTiles ? ' · ' + map.failedTiles + ' sectors unavailable' : '') + '.');
 }).catch(error => {
   console.error('OpenStreetMap load failed:', error);
-  document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> MAP OFFLINE <span class="divider">/</span> RETRY ON REFRESH';
-  document.querySelector('#loading .loading-sub').textContent = 'Map server unavailable. Refresh to retry.';
-  setTimeout(() => document.querySelector('#loading')?.classList.add('done'), 1800);
-  setTimeout(() => document.querySelector('#loading')?.remove(), 2400);
-  notify('Real map could not load. Check internet and refresh to retry.');
+  // Preserve the raster map or local prototype instead of presenting an empty world.
+  document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> KATHMANDU MAP FALLBACK';
+  const overlay = document.querySelector('#loading');
+  if (overlay) {
+    overlay.classList.add('done');
+    setTimeout(() => overlay.remove(), 700);
+  }
+  notify('Live road server unavailable. Kathmandu fallback map is active.');
 });
 
 // Pedestrian avatar.
