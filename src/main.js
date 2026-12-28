@@ -207,6 +207,33 @@ for(const x of [-.51,.51]) {
 const headlight=new THREE.Mesh(new THREE.SphereGeometry(.22,18,12),lamp); headlight.scale.set(1,.8,.5); headlight.position.set(0,-.02,-.27); steering.add(headlight);
 const fender=new THREE.Mesh(new THREE.TorusGeometry(.48,.075,8,24,Math.PI),red); fender.rotation.y=Math.PI/2; fender.position.set(0,.58,-1.1); bikeFrame.add(fender);
 const tailLamp=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.12),lamp); tailLamp.position.set(0,1.48,1.23); bikeFrame.add(tailLamp);
+
+// Helmeted rider silhouette so the motorcycle is occupied while driving.
+const rider = new THREE.Group();
+rider.name = 'PLAYER_RIDER';
+bikeFrame.add(rider);
+const jacket = new THREE.MeshStandardMaterial({ color: 0x263f4a, roughness: .78 });
+const trousers = new THREE.MeshStandardMaterial({ color: 0x20272c, roughness: .9 });
+const helmetMat = new THREE.MeshStandardMaterial({ color: 0xc9a45f, metalness: .12, roughness: .42 });
+const visorMat = new THREE.MeshStandardMaterial({ color: 0x17252b, metalness: .55, roughness: .2 });
+const riderBody = new THREE.Mesh(new THREE.CapsuleGeometry(.31,.58,5,10),jacket);
+riderBody.position.set(0,2.02,.32); riderBody.rotation.x=-.2; riderBody.castShadow=true; rider.add(riderBody);
+const riderHead = new THREE.Mesh(new THREE.SphereGeometry(.255,18,14),skin);
+riderHead.position.set(0,2.62,-.02); riderHead.castShadow=true; rider.add(riderHead);
+const helmet = new THREE.Mesh(new THREE.SphereGeometry(.29,18,14),helmetMat);
+helmet.scale.set(1,1.05,1.05); helmet.position.set(0,2.76,-.04); helmet.castShadow=true; rider.add(helmet);
+const visor = new THREE.Mesh(new THREE.SphereGeometry(.235,16,10),visorMat);
+visor.scale.set(1,.54,.42); visor.position.set(0,2.68,-.255); rider.add(visor);
+for (const side of [-1,1]) {
+  const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.105,.57,4,8),jacket);
+  arm.position.set(side*.34,1.98,-.48); arm.rotation.x=-.72; arm.rotation.z=side*.12; arm.castShadow=true; rider.add(arm);
+  const glove = new THREE.Mesh(new THREE.SphereGeometry(.12,12,8),blackPaint);
+  glove.position.set(side*.47,1.68,-.91); rider.add(glove);
+  const leg = new THREE.Mesh(new THREE.CapsuleGeometry(.14,.55,4,8),trousers);
+  leg.position.set(side*.25,1.02,.62); leg.rotation.x=.45; leg.castShadow=true; rider.add(leg);
+  const boot = new THREE.Mesh(new THREE.BoxGeometry(.2,.18,.38),blackPaint);
+  boot.position.set(side*.26,.72,.85); rider.add(boot);
+}
 bike.position.set(0, 0, 36);
 
 // Show real OpenStreetMap street-map tiles immediately; vector building/road geometry follows when available.
@@ -267,7 +294,7 @@ const legL = box(person, .2, .7, .22, pants, -.16, .45, 0), legR = box(person, .
 person.visible = false;
 
 const keys = new Set(); let riding = true, speed = 0, heading = Math.PI, walkHeading = Math.PI;
-let cameraYaw = 0, cameraPitch = .22, clockSeconds = 8.5 * 3600, toastTimer = 0;
+let cameraYaw = 0, cameraPitch = .22, cameraMode = 'chase', clockSeconds = 8.5 * 3600, toastTimer = 0;
 const toast = document.querySelector('#toast');
 function notify(message) { toast.textContent = message; toast.classList.add('show'); toastTimer = 2.7; }
 function toggleMode() {
@@ -285,6 +312,7 @@ addEventListener('keydown', e => {
   if (k === 'e' && !e.repeat) toggleMode();
   if (k === 'm' && !e.repeat) document.querySelector('#map-panel').classList.toggle('open');
   if (k === 'f' && !e.repeat) tryDiscover();
+  if (k === 'c' && !e.repeat) { cameraMode = cameraMode === 'chase' ? 'rider' : 'chase'; notify(cameraMode === 'rider' ? 'Rider-eye camera.' : 'Chase camera.'); }
   if (k === 'escape') document.querySelector('#map-panel').classList.remove('open');
 });
 addEventListener('keyup', e => setKey(e.key.toLowerCase(), false));
@@ -460,9 +488,15 @@ function animate() {
   const actor = riding ? bike : person;
   const actorHeading = riding ? heading : walkHeading;
   const dist = riding ? 10 : 7;
-  desiredCam.set(actor.position.x - Math.sin(actorHeading) * dist, actor.position.y + (riding ? 5.2 : 4.2), actor.position.z - Math.cos(actorHeading) * dist);
+  if (riding && cameraMode === 'rider') {
+    desiredCam.set(actor.position.x, actor.position.y + 2.55, actor.position.z);
+  } else {
+    desiredCam.set(actor.position.x - Math.sin(actorHeading) * dist, actor.position.y + (riding ? 5.2 : 4.2), actor.position.z - Math.cos(actorHeading) * dist);
+  }
   camera.position.lerp(desiredCam, 1 - Math.pow(.001, dt));
-  const look = new THREE.Vector3(actor.position.x + Math.sin(actorHeading) * 2, actor.position.y + 1.2, actor.position.z + Math.cos(actorHeading) * 2);
+  const look = riding && cameraMode === 'rider'
+    ? new THREE.Vector3(actor.position.x + Math.sin(actorHeading) * 24, actor.position.y + 2.35, actor.position.z + Math.cos(actorHeading) * 24)
+    : new THREE.Vector3(actor.position.x + Math.sin(actorHeading) * 2, actor.position.y + 1.2, actor.position.z + Math.cos(actorHeading) * 2);
   camera.lookAt(look);
   updateClock(dt);
   updateTraffic(dt);
