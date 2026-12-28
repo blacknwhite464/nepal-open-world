@@ -77,6 +77,24 @@ for (let x = -115; x <= 115; x += 19) {
     house(x + (Math.random() - .5) * 3, z + (Math.random() - .5) * 3, 10 + Math.random() * 4, 10 + Math.random() * 4, 1 + Math.floor(Math.random() * 3), Math.floor(Math.random() * 5));
   }
 }
+
+// Keep the player and motorcycle out of building footprints.
+function resolveBuildingCollision(actor, radius) {
+  for (const building of buildings) {
+    const halfW = building.w / 2 + radius;
+    const halfD = building.d / 2 + radius;
+    const dx = actor.position.x - building.x;
+    const dz = actor.position.z - building.z;
+    const overlapX = halfW - Math.abs(dx);
+    const overlapZ = halfD - Math.abs(dz);
+    if (overlapX <= 0 || overlapZ <= 0) continue;
+    if (overlapX < overlapZ) {
+      actor.position.x = building.x + Math.sign(dx || 1) * halfW;
+    } else {
+      actor.position.z = building.z + Math.sign(dz || 1) * halfD;
+    }
+  }
+}
 function tree(x, z, scale = 1) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); scene.add(g);
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.22, .32, 2.2, 7), mat(0x66503b)); trunk.position.y = 1.1; trunk.castShadow = true; g.add(trunk);
@@ -306,6 +324,7 @@ function animate() {
     bike.position.z += Math.cos(heading) * speed * dt * .22;
     bike.position.x = THREE.MathUtils.clamp(bike.position.x, -235, 235);
     bike.position.z = THREE.MathUtils.clamp(bike.position.z, -235, 235);
+    resolveBuildingCollision(bike, 1.45);
     bike.rotation.y = heading;
     bikeFrame.rotation.z = THREE.MathUtils.clamp((left ? .16 : 0) - (right ? .16 : 0), -.2, .2);
   } else {
@@ -317,6 +336,7 @@ function animate() {
     person.position.z += Math.cos(walkHeading) * move * dt * 7;
     person.position.x = THREE.MathUtils.clamp(person.position.x, -235, 235);
     person.position.z = THREE.MathUtils.clamp(person.position.z, -235, 235);
+    resolveBuildingCollision(person, .48);
     person.position.y = Math.abs(Math.sin(performance.now() * .012)) * (move ? .07 : 0);
     legL.rotation.x = move ? Math.sin(performance.now() * .012) * .6 : 0;
     legR.rotation.x = -legL.rotation.x;
