@@ -7,7 +7,9 @@ An original browser-first 3D exploration game inspired by Nepal. This repository
 - Drivable original motorcycle with acceleration, steering, braking and a follow camera.
 - Switch between riding and walking with **E**.
 - Keyboard and touch controls.
-- Time-of-day progression, location HUD and a simple landmark guide.
+- Expanded valley landmarks: Kathmandu Durbar Square, Swayambhunath, Boudhanath, Pashupatinath and a Patan-inspired palace courtyard.
+- Ambient moving traffic, a three-stop landmark discovery objective, and location-aware HUD.
+- Time-of-day progression and a landmark guide.
 
 ## Run locally
 Requires Node.js 20.19+ or 22.12+.
@@ -25,6 +27,7 @@ Open the local URL printed by Vite.
 - **A / ←**, **D / →** steer or turn
 - **Space** brake
 - **E** switch between motorcycle and walking
+- **F** discover a landmark when nearby
 - **M** open the valley guide
 - Mobile: on-screen directional and action controls
 
