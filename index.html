@@ -24,6 +24,19 @@
     <div class="toast" id="toast">Welcome to Kathmandu.</div>
     <div class="reticle-label">EXPLORE NEPAL</div><div class="osm-credit">MAP DATA © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OPENSTREETMAP CONTRIBUTORS</a></div>
   </div>
+  <script>
+    // Independent emergency release: even if map APIs or the game module stall,
+    // the page must never be trapped behind an opaque loading overlay.
+    window.setTimeout(() => {
+      const overlay = document.getElementById('loading');
+      if (overlay) {
+        const sub = overlay.querySelector('.loading-sub');
+        if (sub) sub.textContent = 'Map is taking longer than expected. Starting the game...';
+        overlay.classList.add('done');
+        window.setTimeout(() => overlay.remove(), 800);
+      }
+    }, 12000);
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
