@@ -189,6 +189,96 @@ document.querySelector('#mobile-brake').addEventListener('pointerdown', () => se
 document.querySelector('#mobile-brake').addEventListener('pointerup', () => setKey(' ', false));
 document.querySelector('#mobile-toggle').addEventListener('click', toggleMode);
 
+
+// Landmark discovery and ambient traffic systems.
+const landmarks = [
+  { name: 'KATHMANDU DURBAR SQUARE', x: 0, z: -34, radius: 20, kind: 'pagoda' },
+  { name: 'SWAYAMBHUNATH', x: -150, z: -115, radius: 22, kind: 'stupa' },
+  { name: 'BOUDHANATH', x: 150, z: -105, radius: 24, kind: 'stupa' },
+  { name: 'PASHUPATINATH', x: 140, z: 120, radius: 22, kind: 'pagoda' },
+  { name: 'PATAN DURBAR SQUARE', x: -135, z: 115, radius: 22, kind: 'pagoda' }
+];
+const discovered = new Set();
+const landmarkMarkers = [];
+for (const place of landmarks) {
+  const marker = new THREE.Group();
+  marker.position.set(place.x, 0, place.z);
+  scene.add(marker);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.2, .65, 8), materials.gold);
+  plinth.position.y = .33; marker.add(plinth);
+  if (place.kind === 'stupa') {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(3.1, 16, 12), materials.white);
+    dome.scale.y = .78; dome.position.y = 3; dome.castShadow = true; marker.add(dome);
+    const harmika = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 1.6), materials.gold);
+    harmika.position.y = 5.4; marker.add(harmika);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(.55, 4.8, 8), materials.gold);
+    spire.position.y = 8.4; marker.add(spire);
+  } else {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(5.3, 4.2, 5.3), materials.brick);
+    base.position.y = 2.7; base.castShadow = true; marker.add(base);
+    for (let level = 0; level < 3; level++) {
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.3 - level * .9, 1.15, 4), materials.roof);
+      roof.rotation.y = Math.PI / 4; roof.position.y = 5 + level * 1.25; marker.add(roof);
+    }
+  }
+  const beacon = new THREE.Mesh(new THREE.TorusGeometry(5.2, .12, 6, 28), materials.gold);
+  beacon.rotation.x = Math.PI / 2; beacon.position.y = .2; marker.add(beacon);
+  landmarkMarkers.push({ place, marker, beacon });
+}
+const discoveryEl = document.createElement('div');
+discoveryEl.className = 'discovery-progress';
+discoveryEl.textContent = 'LANDMARKS 0 / 5';
+document.querySelector('#app').appendChild(discoveryEl);
+function tryDiscover() {
+  const actor = riding ? bike : person;
+  let nearest = null, nearestDistance = Infinity;
+  for (const place of landmarks) {
+    if (discovered.has(place.name)) continue;
+    const distance = Math.hypot(actor.position.x - place.x, actor.position.z - place.z);
+    if (distance < nearestDistance) { nearest = place; nearestDistance = distance; }
+  }
+  if (!nearest || nearestDistance > nearest.radius) {
+    notify('Move closer to a landmark to discover it.');
+    return;
+  }
+  discovered.add(nearest.name);
+  discoveryEl.textContent = 'LANDMARKS ' + discovered.size + ' / ' + landmarks.length;
+  const mapPlaces = [...document.querySelectorAll('.map-place')];
+  const index = landmarks.findIndex(p => p.name === nearest.name);
+  if (mapPlaces[index]) mapPlaces[index].classList.add('discovered');
+  notify('Discovered: ' + nearest.name + ' · ' + discovered.size + '/5');
+  if (discovered.size === landmarks.length) notify('Valley explorer complete! All 5 landmarks discovered.');
+}
+const traffic = [];
+const trafficMat = [mat(0xc64d35, .55), mat(0xe0b34e, .55), mat(0x426b83, .55), mat(0xd4d5ca, .55)];
+for (let i = 0; i < 8; i++) {
+  const car = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, .85, 4.1), trafficMat[i % trafficMat.length]);
+  body.position.y = .85; body.castShadow = true; car.add(body);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, .8, 1.9), materials.blue);
+  cabin.position.set(0, 1.55, -.15); car.add(cabin);
+  for (const x of [-1, 1]) for (const z of [-1.35, 1.35]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(.38, .38, .2, 10), rubber);
+    wheel.rotation.z = Math.PI / 2; wheel.position.set(x, .42, z); car.add(wheel);
+  }
+  scene.add(car);
+  traffic.push({ car, lane: i % 2 ? -2.2 : 2.2, offset: i * 61, direction: i % 2 ? 1 : -1, axis: i % 4 < 2 ? 'x' : 'z' });
+}
+function updateTraffic(dt) {
+  const span = 240;
+  for (const item of traffic) {
+    item.offset = (item.offset + dt * 10 * item.direction + span * 2) % (span * 2);
+    const along = item.offset - span;
+    if (item.axis === 'x') {
+      item.car.position.set(along, 0, item.lane + (item.direction > 0 ? -72 : 0));
+      item.car.rotation.y = item.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
+    } else {
+      item.car.position.set(item.lane + (item.direction > 0 ? 72 : 0), 0, along);
+      item.car.rotation.y = item.direction > 0 ? 0 : Math.PI;
+    }
+  }
+}
+
 const clockEl = document.querySelector('#clock');
 function updateClock(dt) {
   clockSeconds = (clockSeconds + dt * 90) % 86400;
