@@ -210,7 +210,7 @@ loadKathmanduOSM(scene).then(map => {
   person.position.copy(bike.position);
   realMapLoaded = true;
   document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL OSM MAP <span class="divider">/</span> KATHMANDU';
-  notify('Real Kathmandu map loaded · ' + map.roadCount.toLocaleString() + ' road segments · ' + map.buildingCount.toLocaleString() + ' building footprints.');
+  notify('Real Kathmandu map loaded · ' + map.roadCount.toLocaleString() + ' road segments · ' + map.buildingCount.toLocaleString() + ' buildings · ' + map.greenCount.toLocaleString() + ' green areas · ' + map.waterwayCount.toLocaleString() + ' waterway segments.');
 }).catch(error => {
   console.error('OpenStreetMap load failed:', error);
   document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> MAP OFFLINE <span class="divider">/</span> RETRY ON REFRESH';
