@@ -51,6 +51,88 @@ export function loadKathmanduRasterMap(scene) {
   }));
 }
 
+
+/**
+ * Build a real 3D Kathmandu Valley terrain surface from AWS Terrain Tiles
+ * (Terrarium DEM). Heights are decoded from RGB pixels; no hand-made hills.
+ */
+export async function loadKathmanduTerrain(scene) {
+  const zoom = 12;
+  const n = 2 ** zoom;
+  const lat = MAP_CENTER.lat;
+  const lon = MAP_CENTER.lon;
+  const latRad = lat * Math.PI / 180;
+  const centerX = (lon + 180) / 360 * n;
+  const centerY = (1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2 * n;
+  const baseX = Math.floor(centerX), baseY = Math.floor(centerY);
+  const tileMeters = 40075016.686 * Math.cos(latRad) / n;
+  const loadTile = (x, y) => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 256;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        resolve(ctx.getImageData(0, 0, 256, 256).data);
+      } catch (error) { reject(error); }
+    };
+    img.onerror = () => reject(new Error('Terrain tile unavailable: ' + x + '/' + y));
+    img.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${zoom}/${x}/${y}.png`;
+  });
+  const jobs = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const x = baseX + dx, y = baseY + dy;
+    jobs.push(loadTile(x, y).then(pixels => ({ x, y, pixels })));
+  }
+  const tiles = await Promise.all(jobs);
+  const centerTile = tiles.find(t => t.x === baseX && t.y === baseY);
+  const px = Math.max(0, Math.min(255, Math.floor((centerX - baseX) * 256)));
+  const py = Math.max(0, Math.min(255, Math.floor((centerY - baseY) * 256)));
+  const ci = (py * 256 + px) * 4;
+  const referenceElevation = centerTile.pixels[ci] * 256 + centerTile.pixels[ci + 1] + centerTile.pixels[ci + 2] / 256 - 32768;
+  const group = new THREE.Group();
+  group.name = 'REAL_NEPAL_DIGITAL_ELEVATION_TERRAIN';
+  const segments = 64;
+  const verticalScale = 1.15;
+  for (const tile of tiles) {
+    const positions = [], uvs = [], indices = [];
+    for (let iy = 0; iy <= segments; iy++) {
+      for (let ix = 0; ix <= segments; ix++) {
+        const sx = Math.min(255, Math.floor(ix / segments * 255));
+        const sy = Math.min(255, Math.floor(iy / segments * 255));
+        const p = (sy * 256 + sx) * 4;
+        const elevation = tile.pixels[p] * 256 + tile.pixels[p + 1] + tile.pixels[p + 2] / 256 - 32768;
+        const localX = (tile.x + ix / segments - centerX) * tileMeters;
+        const localZ = (centerY - tile.y - iy / segments) * tileMeters;
+        positions.push(localX, (elevation - referenceElevation) * verticalScale, localZ);
+        uvs.push(ix / segments, 1 - iy / segments);
+        if (ix < segments && iy < segments) {
+          const a = iy * (segments + 1) + ix;
+          const b = a + segments + 1;
+          indices.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const material = new THREE.MeshStandardMaterial({
+      color: 0x87957a, roughness: 1, metalness: 0,
+      side: THREE.DoubleSide, flatShading: false
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    mesh.name = 'REAL_DEM_TILE_' + tile.x + '_' + tile.y;
+    group.add(mesh);
+  }
+  scene.add(group);
+  return { group, tileCount: tiles.length, referenceElevation: Math.round(referenceElevation) };
+}
+
 export function geoToWorld(lat, lon) {
   const x = (lon - MAP_CENTER.lon) * 111320 * Math.cos(MAP_CENTER.lat * Math.PI / 180);
   const z = (MAP_CENTER.lat - lat) * 110540;
