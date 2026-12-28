@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
-// Central Kathmandu OSM extract. Geographic coordinates are converted to local metres.
+// Kathmandu Valley is loaded as nine smaller OpenStreetMap sectors to avoid one oversized query.
 export const MAP_CENTER = { lat: 27.7048, lon: 85.3076 };
+const VALLEY_BOUNDS = { south: 27.62, west: 85.22, north: 27.80, east: 85.46 };
+const TILE_ROWS = 3, TILE_COLS = 3;
 export function geoToWorld(lat, lon) {
   const x = (lon - MAP_CENTER.lon) * 111320 * Math.cos(MAP_CENTER.lat * Math.PI / 180);
   const z = (MAP_CENTER.lat - lat) * 110540;
@@ -11,15 +13,33 @@ const OVERPASS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter'
 ];
-const BBOX = '27.675,85.285,27.735,85.370';
-const query = `[out:json][timeout:50];(
-  way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian)$"](${BBOX});
-  way["building"](${BBOX});
-  way["waterway"~"^(river|stream|canal|drain)$"](${BBOX});
-  way["natural"~"^(water|wood)$"](${BBOX});
-  way["leisure"~"^(park|garden|nature_reserve)$"](${BBOX});
-  way["landuse"~"^(grass|forest|recreation_ground|meadow)$"](${BBOX});
-);out body;>;out skel qt;`;
+function tileQuery(bbox) {
+  return `[out:json][timeout:75];(
+    way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian)$"](${bbox});
+    way["building"](${bbox});
+    way["waterway"~"^(river|stream|canal|drain)$"](${bbox});
+    way["natural"~"^(water|wood)$"](${bbox});
+    way["leisure"~"^(park|garden|nature_reserve)$"](${bbox});
+    way["landuse"~"^(grass|forest|recreation_ground|meadow)$"](${bbox});
+  );out body;>;out skel qt;`;
+}
+async function fetchTile(south, west, north, east) {
+  const bbox = [south, west, north, east].join(',');
+  let lastError;
+  for (const endpoint of OVERPASS) {
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: 'data=' + encodeURIComponent(tileQuery(bbox)),
+        signal: AbortSignal.timeout(80000)
+      });
+      if (!response.ok) throw new Error('OpenStreetMap server returned ' + response.status);
+      return await response.json();
+    } catch (error) { lastError = error; }
+  }
+  throw lastError || new Error('OpenStreetMap tile unavailable');
+}
 
 function roadWidth(highway) {
   return ({ motorway: 13, trunk: 11, primary: 10, secondary: 8, tertiary: 7, unclassified: 6, residential: 5.5, living_street: 4.5, service: 3.5, pedestrian: 3.2 })[highway] || 5;
@@ -46,27 +66,30 @@ function polygonMesh(points, material, y) {
   return mesh;
 }
 export async function loadKathmanduOSM(scene) {
-  let data, lastError;
-  for (const endpoint of OVERPASS) {
-    try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body: 'data=' + encodeURIComponent(query),
-        signal: AbortSignal.timeout(55000)
-      });
-      if (!response.ok) throw new Error('OpenStreetMap server returned ' + response.status);
-      data = await response.json();
-      break;
-    } catch (error) { lastError = error; }
+  const tileJobs = [];
+  for (let row = 0; row < TILE_ROWS; row++) {
+    for (let col = 0; col < TILE_COLS; col++) {
+      const south = VALLEY_BOUNDS.south + (VALLEY_BOUNDS.north - VALLEY_BOUNDS.south) * row / TILE_ROWS;
+      const north = VALLEY_BOUNDS.south + (VALLEY_BOUNDS.north - VALLEY_BOUNDS.south) * (row + 1) / TILE_ROWS;
+      const west = VALLEY_BOUNDS.west + (VALLEY_BOUNDS.east - VALLEY_BOUNDS.west) * col / TILE_COLS;
+      const east = VALLEY_BOUNDS.west + (VALLEY_BOUNDS.east - VALLEY_BOUNDS.west) * (col + 1) / TILE_COLS;
+      tileJobs.push({ south, west, north, east });
+    }
   }
-  if (!data) throw lastError || new Error('Could not reach OpenStreetMap data servers');
+  const tileResults = [];
+  for (let i = 0; i < tileJobs.length; i += 3) {
+    const batch = await Promise.all(tileJobs.slice(i, i + 3).map(tile => fetchTile(tile.south, tile.west, tile.north, tile.east)));
+    tileResults.push(...batch);
+  }
 
-  const nodes = new Map(), ways = [];
-  for (const element of data.elements || []) {
-    if (element.type === 'node') nodes.set(element.id, geoToWorld(element.lat, element.lon));
-    if (element.type === 'way') ways.push(element);
+  const nodes = new Map(), waysById = new Map();
+  for (const data of tileResults) {
+    for (const element of data.elements || []) {
+      if (element.type === 'node') nodes.set(element.id, geoToWorld(element.lat, element.lon));
+      if (element.type === 'way') waysById.set(element.id, element);
+    }
   }
+  const ways = [...waysById.values()];
   const roads = new THREE.Group(); roads.name = 'REAL_OPENSTREETMAP_ROADS';
   const buildings = new THREE.Group(); buildings.name = 'REAL_OPENSTREETMAP_BUILDING_FOOTPRINTS';
   const greenSpaces = new THREE.Group(); greenSpaces.name = 'REAL_OPENSTREETMAP_GREEN_SPACES';
@@ -105,7 +128,7 @@ export async function loadKathmanduOSM(scene) {
       const mesh = polygonMesh(points, isWater ? waterMaterial : isWood ? woodlandMaterial : parkMaterial, isWater ? 0.012 : 0.004);
       if (mesh) { (isWater ? waterways : greenSpaces).add(mesh); if (!isWater) greenCount++; }
     }
-    if (tags.building && points.length >= 4 && buildingCount < 3000) {
+    if (tags.building && points.length >= 4 && buildingCount < 8000) {
       const ring = points.map(p => [p.x, -p.z]);
       if (Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) > 0.1) ring.push(ring[0]);
       const shape = new THREE.Shape();
