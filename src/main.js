@@ -249,7 +249,7 @@ loadKathmanduRasterMap(scene).then(result => {
     generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
     generatedBuildingGroups.forEach(group => { group.visible = false; });
     proceduralDecorations.visible = false;
-    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL MAP TILES ' + result.loadedTiles + '/25 <span class="divider">/</span> KATHMANDU';
+    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL MAP TILES ' + result.loadedTiles + '/49 <span class="divider">/</span> KATHMANDU';
     notify('Kathmandu street map tiles displayed. Loading detailed roads and buildings...');
   } else {
     // A failed raster request must never hide the playable Kathmandu fallback.
