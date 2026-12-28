@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 
-// Kathmandu Valley is loaded as nine smaller OpenStreetMap sectors to avoid one oversized query.
+// Central Kathmandu is loaded first as a compact OpenStreetMap area for a faster first render.
 export const MAP_CENTER = { lat: 27.7048, lon: 85.3076 };
-const VALLEY_BOUNDS = { south: 27.62, west: 85.22, north: 27.80, east: 85.46 };
-const TILE_ROWS = 3, TILE_COLS = 3;
+// Start with a compact central-Kathmandu area so the first real map appears quickly.
+const VALLEY_BOUNDS = { south: 27.68, west: 85.27, north: 27.74, east: 85.35 };
+const TILE_ROWS = 1, TILE_COLS = 1;
 export function geoToWorld(lat, lon) {
   const x = (lon - MAP_CENTER.lon) * 111320 * Math.cos(MAP_CENTER.lat * Math.PI / 180);
   const z = (MAP_CENTER.lat - lat) * 110540;
@@ -32,7 +33,7 @@ async function fetchTile(south, west, north, east) {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body: 'data=' + encodeURIComponent(tileQuery(bbox)),
-        signal: AbortSignal.timeout(7000)
+        signal: AbortSignal.timeout(15000)
       });
       if (!response.ok) throw new Error('OpenStreetMap server returned ' + response.status);
       return await response.json();
