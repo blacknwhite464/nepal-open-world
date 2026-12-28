@@ -216,7 +216,17 @@ const landmarks = [
   { name: 'PASHUPATINATH', x: 140, z: 120, radius: 22, kind: 'pagoda' },
   { name: 'PATAN DURBAR SQUARE', x: -135, z: 115, radius: 22, kind: 'pagoda' }
 ];
-const discovered = new Set();
+const SAVE_KEY = 'nepal-open-world-save-v1';
+function loadDiscoveredLandmarks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || '[]');
+    if (!Array.isArray(saved)) return [];
+    return saved.filter(name => landmarks.some(place => place.name === name));
+  } catch {
+    return [];
+  }
+}
+const discovered = new Set(loadDiscoveredLandmarks());
 const landmarkMarkers = [];
 for (const place of landmarks) {
   const marker = new THREE.Group();
@@ -245,8 +255,13 @@ for (const place of landmarks) {
 }
 const discoveryEl = document.createElement('div');
 discoveryEl.className = 'discovery-progress';
-discoveryEl.textContent = 'LANDMARKS 0 / 5';
+discoveryEl.textContent = 'LANDMARKS ' + discovered.size + ' / ' + landmarks.length;
 document.querySelector('#app').appendChild(discoveryEl);
+for (const [index, place] of landmarks.entries()) {
+  if (discovered.has(place.name)) {
+    document.querySelectorAll('.map-place')[index]?.classList.add('discovered');
+  }
+}
 function tryDiscover() {
   const actor = riding ? bike : person;
   let nearest = null, nearestDistance = Infinity;
@@ -260,6 +275,11 @@ function tryDiscover() {
     return;
   }
   discovered.add(nearest.name);
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify([...discovered]));
+  } catch {
+    notify('Discovery saved for this session only (browser storage unavailable).');
+  }
   discoveryEl.textContent = 'LANDMARKS ' + discovered.size + ' / ' + landmarks.length;
   const mapPlaces = [...document.querySelectorAll('.map-place')];
   const index = landmarks.findIndex(p => p.name === nearest.name);
