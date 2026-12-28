@@ -59,35 +59,57 @@ export function loadKathmanduRasterMap(scene) {
 export async function loadKathmanduTerrain(scene) {
   const zoom = 12;
   const n = 2 ** zoom;
-  const lat = MAP_CENTER.lat;
-  const lon = MAP_CENTER.lon;
+  const lat = MAP_CENTER.lat, lon = MAP_CENTER.lon;
   const latRad = lat * Math.PI / 180;
   const centerX = (lon + 180) / 360 * n;
   const centerY = (1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2 * n;
   const baseX = Math.floor(centerX), baseY = Math.floor(centerY);
   const tileMeters = 40075016.686 * Math.cos(latRad) / n;
-  const loadTile = (x, y) => new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
+
+  // Try both standard AWS S3 URL styles; tolerate an individual missing tile.
+  const loadTile = async (x, y) => {
+    const urls = [
+      `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${zoom}/${x}/${y}.png`,
+      `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${zoom}/${x}/${y}.png`
+    ];
+    let lastError;
+    for (const url of urls) {
       try {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 256;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0);
-        resolve(ctx.getImageData(0, 0, 256, 256).data);
-      } catch (error) { reject(error); }
-    };
-    img.onerror = () => reject(new Error('Terrain tile unavailable: ' + x + '/' + y));
-    img.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${zoom}/${x}/${y}.png`;
-  });
+        const pixels = await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          const timer = setTimeout(() => reject(new Error('Terrain tile timed out')), 12000);
+          img.onload = () => {
+            try {
+              const canvas = document.createElement('canvas');
+              canvas.width = canvas.height = 256;
+              const ctx = canvas.getContext('2d', { willReadFrequently: true });
+              ctx.drawImage(img, 0, 0);
+              const data = ctx.getImageData(0, 0, 256, 256).data;
+              clearTimeout(timer);
+              resolve(data);
+            } catch (error) { clearTimeout(timer); reject(error); }
+          };
+          img.onerror = () => { clearTimeout(timer); reject(new Error('Image request failed')); };
+          img.src = url;
+        });
+        return { x, y, pixels };
+      } catch (error) { lastError = error; }
+    }
+    console.warn('DEM tile unavailable', x, y, lastError);
+    return null;
+  };
+
   const jobs = [];
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-    const x = baseX + dx, y = baseY + dy;
-    jobs.push(loadTile(x, y).then(pixels => ({ x, y, pixels })));
+    jobs.push(loadTile(baseX + dx, baseY + dy));
   }
-  const tiles = await Promise.all(jobs);
+  const results = await Promise.all(jobs);
+  const tiles = results.filter(Boolean);
   const centerTile = tiles.find(t => t.x === baseX && t.y === baseY);
+  if (!centerTile || tiles.length < 5) {
+    throw new Error('Elevation service unavailable: only ' + tiles.length + '/9 tiles loaded');
+  }
   const px = Math.max(0, Math.min(255, Math.floor((centerX - baseX) * 256)));
   const py = Math.max(0, Math.min(255, Math.floor((centerY - baseY) * 256)));
   const ci = (py * 256 + px) * 4;
@@ -95,7 +117,6 @@ export async function loadKathmanduTerrain(scene) {
   const group = new THREE.Group();
   group.name = 'REAL_NEPAL_DIGITAL_ELEVATION_TERRAIN';
   const segments = 64;
-  // Keep relief readable while allowing the OSM street mesh to sit close to the valley floor.
   const verticalScale = 0.22;
   for (const tile of tiles) {
     const positions = [], uvs = [], indices = [];
@@ -121,10 +142,7 @@ export async function loadKathmanduTerrain(scene) {
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-    const material = new THREE.MeshStandardMaterial({
-      color: 0x87957a, roughness: 1, metalness: 0,
-      side: THREE.DoubleSide, flatShading: false
-    });
+    const material = new THREE.MeshStandardMaterial({ color: 0x87957a, roughness: 1, metalness: 0, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
     mesh.name = 'REAL_DEM_TILE_' + tile.x + '_' + tile.y;
