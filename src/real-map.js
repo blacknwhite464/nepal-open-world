@@ -76,12 +76,16 @@ export async function loadKathmanduOSM(scene) {
       tileJobs.push({ south, west, north, east });
     }
   }
+  // Request the central Kathmandu sector first so the playable city core is
+  // prioritized before the outer valley sectors.
+  const centerIndex = Math.floor(TILE_ROWS / 2) * TILE_COLS + Math.floor(TILE_COLS / 2);
+  const orderedJobs = [tileJobs[centerIndex], ...tileJobs.filter((_, index) => index !== centerIndex)];
   const tileResults = [];
   const tileErrors = [];
   // Keep requests small and independent: one overloaded Overpass sector must not
   // prevent the rest of the real map from appearing.
-  for (let i = 0; i < tileJobs.length; i += 2) {
-    const batch = await Promise.allSettled(tileJobs.slice(i, i + 2).map(tile =>
+  for (let i = 0; i < orderedJobs.length; i += 2) {
+    const batch = await Promise.allSettled(orderedJobs.slice(i, i + 2).map(tile =>
       fetchTile(tile.south, tile.west, tile.north, tile.east)
     ));
     for (const result of batch) {
