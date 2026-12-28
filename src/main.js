@@ -146,28 +146,52 @@ for (let i = 0; i < 9; i++) {
   peak.position.set(-185 + i * 46, 25, -270 - Math.random() * 25); peak.castShadow = true; scene.add(peak);
 }
 
-// Player motorcycle — built from original low-poly mechanical shapes.
+// Detailed original street motorcycle with frame, engine, suspension and cockpit.
 const bike = new THREE.Group(); scene.add(bike);
 const bikeFrame = new THREE.Group(); bike.add(bikeFrame);
-const metal = new THREE.MeshStandardMaterial({ color: 0x202b30, metalness: .68, roughness: .32 });
-const red = new THREE.MeshStandardMaterial({ color: 0xb94732, metalness: .28, roughness: .4 });
-const rubber = new THREE.MeshStandardMaterial({ color: 0x16191a, roughness: .96 });
+const metal = new THREE.MeshStandardMaterial({ color: 0x202b30, metalness: .78, roughness: .27 });
+const chrome = new THREE.MeshStandardMaterial({ color: 0xaeb9bb, metalness: .9, roughness: .2 });
+const red = new THREE.MeshStandardMaterial({ color: 0xb82e25, metalness: .34, roughness: .3 });
+const blackPaint = new THREE.MeshStandardMaterial({ color: 0x151b1d, metalness: .35, roughness: .32 });
+const rubber = new THREE.MeshStandardMaterial({ color: 0x101314, roughness: .96 });
+const lamp = new THREE.MeshStandardMaterial({ color: 0xffe6a8, emissive: 0xffc85c, emissiveIntensity: 1.5 });
 function cylinder(parent, radius, length, material, x, y, z, axis = 'x') {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 16), material);
-  if (axis === 'x') m.rotation.z = Math.PI / 2;
-  if (axis === 'z') m.rotation.x = Math.PI / 2;
-  m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+ const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 20), material);
+ if (axis === 'x') m.rotation.z = Math.PI / 2;
+ if (axis === 'z') m.rotation.x = Math.PI / 2;
+ m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
 }
-cylinder(bikeFrame, .48, .22, rubber, 0, .52, -1.05);
-cylinder(bikeFrame, .48, .22, rubber, 0, .52, 1.05);
-cylinder(bikeFrame, .27, .25, metal, 0, .52, -1.05);
-cylinder(bikeFrame, .27, .25, metal, 0, .52, 1.05);
-box(bikeFrame, .24, .22, 1.9, metal, 0, .85, 0);
-box(bikeFrame, .55, .42, .9, red, 0, 1.15, -.18);
-box(bikeFrame, .48, .2, .65, materials.dark, 0, 1.45, .35);
-box(bikeFrame, .62, .12, .34, materials.dark, 0, 1.5, .82);
-const handle = box(bikeFrame, 1.05, .08, .08, metal, 0, 1.55, 1.05);
-cylinder(bikeFrame, .16, .14, materials.gold, 0, 1.2, 1.1, 'z');
+function bikeBox(parent,w,h,d,material,x,y,z) { const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material); m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true; parent.add(m); return m; }
+const wheels=[];
+function makeWheel(z) {
+ const wheel=new THREE.Group(); wheel.position.set(0,.53,z); bikeFrame.add(wheel); wheels.push(wheel);
+ const tire=new THREE.Mesh(new THREE.TorusGeometry(.43,.105,12,32),rubber); tire.rotation.y=Math.PI/2; tire.castShadow=true; wheel.add(tire);
+ cylinder(wheel,.31,.23,metal,0,0,0); cylinder(wheel,.255,.245,chrome,0,0,0); cylinder(wheel,.075,.27,metal,0,0,0);
+ const disc=new THREE.Mesh(new THREE.TorusGeometry(.205,.018,8,32),chrome); disc.rotation.y=Math.PI/2; disc.position.x=.13; wheel.add(disc);
+ for(let i=0;i<12;i++){ const spoke=new THREE.Mesh(new THREE.BoxGeometry(.018,.018,.43),chrome); spoke.rotation.x=i*Math.PI/6; wheel.add(spoke); }
+ return wheel;
+}
+makeWheel(1.12); makeWheel(-1.12);
+bikeBox(bikeFrame,.18,.2,1.75,metal,0,.88,.05); bikeBox(bikeFrame,.13,.13,1.2,chrome,0,.68,.42);
+const tank=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),red); tank.scale.set(.43,.39,.68); tank.position.set(0,1.27,-.22); tank.castShadow=true; bikeFrame.add(tank);
+const tankStripe=bikeBox(bikeFrame,.018,.025,.82,lamp,0,1.47,-.22);
+const seat=new THREE.Mesh(new THREE.CapsuleGeometry(.24,.63,4,12),blackPaint); seat.rotation.x=Math.PI/2; seat.scale.set(1,.72,1); seat.position.set(0,1.43,.56); bikeFrame.add(seat);
+bikeBox(bikeFrame,.42,.28,.36,red,0,1.13,.98);
+const engine=new THREE.Mesh(new THREE.BoxGeometry(.62,.62,.7),metal); engine.position.set(0,.91,.12); engine.castShadow=true; bikeFrame.add(engine);
+for(let i=0;i<7;i++) bikeBox(bikeFrame,.68,.035,.58,chrome,0,1.08+i*.065,.12);
+cylinder(bikeFrame,.2,.58,chrome,.34,.68,.2,'z'); cylinder(bikeFrame,.105,1.42,chrome,.37,.58,.68,'z');
+const steering=new THREE.Group(); steering.position.set(0,1.48,-1.04); bikeFrame.add(steering);
+for(const x of [-.23,.23]) cylinder(steering,.065,1.03,chrome,x,-.43,0);
+bikeBox(steering,1.02,.065,.07,metal,0,.03,0);
+for(const x of [-.51,.51]) {
+ cylinder(steering,.055,.28,blackPaint,x,.03,0);
+ const stem=cylinder(steering,.018,.43,chrome,x*.72,.29,.08,'z'); stem.rotation.x=.65;
+ const mirror=new THREE.Mesh(new THREE.SphereGeometry(.105,12,8),blackPaint); mirror.scale.set(1,.7,.22); mirror.position.set(x*.72,.48,.22); steering.add(mirror);
+ const indicator=new THREE.Mesh(new THREE.SphereGeometry(.09,12,8),lamp); indicator.position.set(x*.72,-.05,-.13); steering.add(indicator);
+}
+const headlight=new THREE.Mesh(new THREE.SphereGeometry(.22,18,12),lamp); headlight.scale.set(1,.8,.5); headlight.position.set(0,-.02,-.27); steering.add(headlight);
+const fender=new THREE.Mesh(new THREE.TorusGeometry(.48,.075,8,24,Math.PI),red); fender.rotation.y=Math.PI/2; fender.position.set(0,.58,-1.1); bikeFrame.add(fender);
+const tailLamp=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.12),lamp); tailLamp.position.set(0,1.48,1.23); bikeFrame.add(tailLamp);
 bike.position.set(0, 0, 36);
 
 // Replace the placeholder street grid with real OpenStreetMap roads and building footprints.
@@ -360,14 +384,18 @@ function animate() {
     else if (backward) speed = Math.max(speed - 28 * dt, -13);
     else speed *= Math.pow(.965, dt * 60);
     if (keys.has(' ')) speed *= Math.pow(.82, dt * 60);
-    if (Math.abs(speed) > .4) heading += (left ? 1 : 0) * dt * Math.sign(speed) * Math.min(1.9, Math.abs(speed) / 12) - (right ? 1 : 0) * dt * Math.sign(speed) * Math.min(1.9, Math.abs(speed) / 12);
+    const steer = (left ? 1 : 0) - (right ? 1 : 0);
+    if (Math.abs(speed) > .6) heading += steer * dt * Math.sign(speed) * Math.min(1.55, Math.abs(speed) / 16);
     bike.position.x += Math.sin(heading) * (speed / 3.6) * dt;
     bike.position.z += Math.cos(heading) * (speed / 3.6) * dt;
     bike.position.x = THREE.MathUtils.clamp(bike.position.x, -3500, 3500);
     bike.position.z = THREE.MathUtils.clamp(bike.position.z, -3000, 3000);
     resolveBuildingCollision(bike, 1.45);
     bike.rotation.y = heading;
-    bikeFrame.rotation.z = THREE.MathUtils.clamp((left ? .16 : 0) - (right ? .16 : 0), -.2, .2);
+    const leanTarget = steer * Math.min(.48, Math.abs(speed) / 105);
+    bikeFrame.rotation.z = THREE.MathUtils.damp(bikeFrame.rotation.z, -leanTarget, 7, dt);
+    steering.rotation.y = THREE.MathUtils.damp(steering.rotation.y, steer * .34, 9, dt);
+    for (const wheel of wheels) wheel.rotation.x += (speed / 3.6) * dt / .43;
   } else {
     const move = (forward ? 1 : 0) - (backward ? 1 : 0);
     const turn = (left ? 1 : 0) - (right ? 1 : 0);
