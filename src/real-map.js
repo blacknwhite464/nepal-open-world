@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 
+let elevationSampler = null;
+export function getKathmanduElevationAtWorld(x, z) {
+  return elevationSampler ? elevationSampler(x, z) : 0;
+}
+
 // Central Kathmandu is loaded first as a compact OpenStreetMap area for a faster first render.
 export const MAP_CENTER = { lat: 27.7048, lon: 85.3076 };
 // Cover Kathmandu, Swayambhu, Patan, Pashupatinath and Boudhanath in one playable valley.
@@ -116,6 +121,19 @@ export async function loadKathmanduTerrain(scene) {
   const py = Math.max(0, Math.min(255, Math.floor((centerY - baseY) * 256)));
   const ci = (py * 256 + px) * 4;
   const referenceElevation = centerTile.pixels[ci] * 256 + centerTile.pixels[ci + 1] + centerTile.pixels[ci + 2] / 256 - 32768;
+  const tileLookup = new Map(tiles.map(tile => [`${tile.x},${tile.y}`, tile]));
+  elevationSampler = (worldX, worldZ) => {
+    const tx = centerX + worldX / tileMeters;
+    const ty = centerY - worldZ / tileMeters;
+    const tileX = Math.floor(tx), tileY = Math.floor(ty);
+    const tile = tileLookup.get(`${tileX},${tileY}`);
+    if (!tile) return 0;
+    const ix = Math.max(0, Math.min(255, Math.round((tx - tileX) * 255)));
+    const iy = Math.max(0, Math.min(255, Math.round((ty - tileY) * 255)));
+    const p = (iy * 256 + ix) * 4;
+    const elevation = tile.pixels[p] * 256 + tile.pixels[p + 1] + tile.pixels[p + 2] / 256 - 32768;
+    return (elevation - referenceElevation) * verticalScale;
+  };
   const group = new THREE.Group();
   group.name = 'REAL_NEPAL_DIGITAL_ELEVATION_TERRAIN';
   const segments = 64;
@@ -194,11 +212,12 @@ async function fetchTile(south, west, north, east) {
 function roadWidth(highway) {
   return ({ motorway: 13, trunk: 11, primary: 10, secondary: 8, tertiary: 7, unclassified: 6, residential: 5.5, living_street: 4.5, service: 3.5, pedestrian: 3.2 })[highway] || 5;
 }
-function segment(group, a, b, width, material, y = 0.025) {
+function segment(group, a, b, width, material, y = null) {
   const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
   if (length < 0.5) return;
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.13, length + 0.35), material);
-  mesh.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
+  const groundY = y === null ? (getKathmanduElevationAtWorld(a.x, a.z) + getKathmanduElevationAtWorld(b.x, b.z)) / 2 + 0.08 : y;
+  mesh.position.set((a.x + b.x) / 2, groundY, (a.z + b.z) / 2);
   mesh.rotation.y = Math.atan2(dx, dz);
   group.add(mesh);
 }
@@ -308,7 +327,8 @@ export async function loadKathmanduOSM(scene) {
       const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
       geometry.rotateX(-Math.PI / 2);
       const mesh = new THREE.Mesh(geometry, buildingMaterials[buildingCount % buildingMaterials.length]);
-      mesh.position.y = 0.08; mesh.receiveShadow = true; buildings.add(mesh);
+      const baseY = points.reduce((sum, point) => sum + getKathmanduElevationAtWorld(point.x, point.z), 0) / points.length;
+      mesh.position.y = baseY + 0.10; mesh.receiveShadow = true; buildings.add(mesh);
       const xs = points.map(p => p.x), zs = points.map(p => p.z);
       collisionBounds.push({
         x: (Math.min(...xs) + Math.max(...xs)) / 2,
