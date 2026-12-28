@@ -32,7 +32,7 @@ async function fetchTile(south, west, north, east) {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body: 'data=' + encodeURIComponent(tileQuery(bbox)),
-        signal: AbortSignal.timeout(80000)
+        signal: AbortSignal.timeout(40000)
       });
       if (!response.ok) throw new Error('OpenStreetMap server returned ' + response.status);
       return await response.json();
@@ -77,10 +77,19 @@ export async function loadKathmanduOSM(scene) {
     }
   }
   const tileResults = [];
-  for (let i = 0; i < tileJobs.length; i += 3) {
-    const batch = await Promise.all(tileJobs.slice(i, i + 3).map(tile => fetchTile(tile.south, tile.west, tile.north, tile.east)));
-    tileResults.push(...batch);
+  const tileErrors = [];
+  // Keep requests small and independent: one overloaded Overpass sector must not
+  // prevent the rest of the real map from appearing.
+  for (let i = 0; i < tileJobs.length; i += 2) {
+    const batch = await Promise.allSettled(tileJobs.slice(i, i + 2).map(tile =>
+      fetchTile(tile.south, tile.west, tile.north, tile.east)
+    ));
+    for (const result of batch) {
+      if (result.status === 'fulfilled') tileResults.push(result.value);
+      else tileErrors.push(result.reason?.message || 'A map sector failed');
+    }
   }
+  if (!tileResults.length) throw new Error('All OpenStreetMap sectors failed: ' + tileErrors.join('; '));
 
   const nodes = new Map(), waysById = new Map();
   for (const data of tileResults) {
@@ -152,5 +161,5 @@ export async function loadKathmanduOSM(scene) {
   }
   if (!roadCount) throw new Error('OpenStreetMap returned no road geometry');
   scene.add(greenSpaces, waterways, roads, buildings);
-  return { roads, buildings, greenSpaces, waterways, collisionBounds, roadCount, buildingCount, greenCount, waterwayCount, spawn: spawn || { x: 0, z: 0 } };
+  return { roads, buildings, greenSpaces, waterways, collisionBounds, roadCount, buildingCount, greenCount, waterwayCount, loadedTiles: tileResults.length, failedTiles: tileErrors.length, spawn: spawn || { x: 0, z: 0 } };
 }
