@@ -209,11 +209,16 @@ loadKathmanduOSM(scene).then(map => {
   bike.position.set(map.spawn.x, 0, map.spawn.z);
   person.position.copy(bike.position);
   realMapLoaded = true;
+  document.querySelector('#loading')?.classList.add('done');
+  setTimeout(() => document.querySelector('#loading')?.remove(), 500);
   document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL OSM MAP <span class="divider">/</span> KATHMANDU';
   notify('Real OSM map loaded · ' + map.loadedTiles + '/9 sectors · ' + map.roadCount.toLocaleString() + ' road segments · ' + map.buildingCount.toLocaleString() + ' buildings' + (map.failedTiles ? ' · ' + map.failedTiles + ' sectors unavailable' : '') + '.');
 }).catch(error => {
   console.error('OpenStreetMap load failed:', error);
   document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> MAP OFFLINE <span class="divider">/</span> RETRY ON REFRESH';
+  document.querySelector('#loading .loading-sub').textContent = 'Map server unavailable. Refresh to retry.';
+  setTimeout(() => document.querySelector('#loading')?.classList.add('done'), 1800);
+  setTimeout(() => document.querySelector('#loading')?.remove(), 2400);
   notify('Real map could not load. Check internet and refresh to retry.');
 });
 
@@ -439,6 +444,4 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
 });
-document.querySelector('#loading').classList.add('done');
-setTimeout(() => document.querySelector('#loading')?.remove(), 750);
 notify('Welcome to Kathmandu. Explore freely.');
