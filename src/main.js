@@ -1,0 +1,256 @@
+import * as THREE from 'three';
+import './style.css';
+
+// NEPAL OPEN WORLD — original, procedural Kathmandu Valley prototype.
+const canvas = document.querySelector('#game-canvas');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9db8c2);
+scene.fog = new THREE.Fog(0x9db8c2, 95, 310);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 900);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+
+scene.add(new THREE.HemisphereLight(0xe4f2ff, 0x74634b, 2.0));
+const sun = new THREE.DirectionalLight(0xffedcf, 3.1);
+sun.position.set(-75, 115, 55); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -130; sun.shadow.camera.right = 130;
+sun.shadow.camera.top = 130; sun.shadow.camera.bottom = -130;
+scene.add(sun);
+
+const mat = (color, roughness = 0.88) => new THREE.MeshStandardMaterial({ color, roughness });
+const materials = {
+  ground: mat(0x879078), road: mat(0x343b3d), line: mat(0xe8d9ad),
+  brick: mat(0x9a6048), plaster: mat(0xc8b79b), white: mat(0xd8d0bd),
+  dark: mat(0x303638), roof: mat(0x60463b), green: mat(0x42664a),
+  tree: mat(0x47704c), gold: mat(0xc59a52), blue: mat(0x496c7d)
+};
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), materials.ground);
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShadow = true; scene.add(ground);
+
+function box(parent, w, h, d, material, x, y, z, cast = true) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  mesh.position.set(x, y, z); mesh.castShadow = cast; mesh.receiveShadow = true; parent.add(mesh); return mesh;
+}
+function road(x, z, w, d, horizontal = true) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), materials.road);
+  mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, 0.005, z); mesh.receiveShadow = true; scene.add(mesh);
+  const len = horizontal ? w : d;
+  for (let p = -len / 2 + 4; p < len / 2; p += 11) {
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(horizontal ? 3.8 : 0.13, horizontal ? 0.13 : 3.8), materials.line);
+    dash.rotation.x = -Math.PI / 2; dash.position.set(x + (horizontal ? p : 0), 0.018, z + (horizontal ? 0 : p)); scene.add(dash);
+  }
+}
+road(0, 0, 500, 13, true); road(0, 0, 13, 500, false);
+road(0, -72, 300, 9, true); road(72, 0, 9, 300, false);
+road(-78, 0, 9, 260, false); road(0, 82, 280, 9, true);
+
+const buildings = [];
+function house(x, z, w, d, floors = 2, style = 0) {
+  const group = new THREE.Group(); group.position.set(x, 0, z); scene.add(group);
+  const wall = [materials.brick, materials.plaster, materials.white, mat(0xb88b68), mat(0xb6a28b)][style % 5];
+  const h = floors * 3.25;
+  box(group, w, h, d, wall, 0, h / 2, 0);
+  // Dark timber bands and window recesses give the street a distinct Newari-inspired rhythm.
+  for (let f = 0; f < floors; f++) {
+    const y = 1.25 + f * 3.25;
+    for (let side = -1; side <= 1; side++) {
+      const wx = side * w * 0.29;
+      box(group, w * 0.16, 1.05, 0.12, materials.dark, wx, y, d / 2 + 0.065);
+      box(group, w * 0.16, 0.11, 0.14, materials.gold, wx, y + 0.58, d / 2 + 0.13, false);
+    }
+    box(group, w + 0.28, 0.16, d + 0.28, materials.dark, 0, y + 1.1, 0);
+  }
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 1.4, 4), materials.roof);
+  roof.position.y = h + 0.72; roof.rotation.y = Math.PI / 4; roof.castShadow = true; group.add(roof);
+  buildings.push({ x, z, w, d }); return group;
+}
+for (let x = -115; x <= 115; x += 19) {
+  for (let z = -112; z <= 112; z += 19) {
+    if (Math.abs(x) < 13 || Math.abs(z) < 13 || (Math.abs(z + 72) < 9) || (Math.abs(x - 72) < 9) || (Math.abs(x + 78) < 9) || (Math.abs(z - 82) < 9)) continue;
+    house(x + (Math.random() - .5) * 3, z + (Math.random() - .5) * 3, 10 + Math.random() * 4, 10 + Math.random() * 4, 1 + Math.floor(Math.random() * 3), Math.floor(Math.random() * 5));
+  }
+}
+function tree(x, z, scale = 1) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); scene.add(g);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.22, .32, 2.2, 7), mat(0x66503b)); trunk.position.y = 1.1; trunk.castShadow = true; g.add(trunk);
+  for (let i = 0; i < 3; i++) {
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.45 - i * .22, 1), materials.tree);
+    crown.position.set((Math.random() - .5) * .5, 2.1 + i * .75, 0); crown.castShadow = true; g.add(crown);
+  }
+}
+for (let i = 0; i < 85; i++) {
+  const x = (Math.random() - .5) * 270, z = (Math.random() - .5) * 270;
+  if (Math.abs(x) < 14 || Math.abs(z) < 14) continue; tree(x, z, .65 + Math.random() * .65);
+}
+
+// A central brick-paved chowk and a pagoda-inspired landmark.
+const square = new THREE.Mesh(new THREE.PlaneGeometry(48, 38), mat(0xa58d70));
+square.rotation.x = -Math.PI / 2; square.position.set(0, .025, -34); scene.add(square);
+function pagoda(x, z, scale = 1) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); scene.add(g);
+  box(g, 8, 1.1, 8, materials.brick, 0, .55, 0);
+  for (let i = 0; i < 3; i++) {
+    const y = 1.2 + i * 3.0, width = 7.1 - i * 1.55;
+    box(g, width * .7, 2.6, width * .7, materials.brick, 0, y + 1.3, 0);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(width * .76, 1.7, 4), materials.roof);
+    roof.rotation.y = Math.PI / 4; roof.position.y = y + 3; roof.castShadow = true; g.add(roof);
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(.22, 1.5, 8), materials.gold); finial.position.y = y + 4.55; g.add(finial);
+  }
+}
+pagoda(0, -34, 1.2);
+function sign(text, x, z) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#202b2b'; ctx.fillRect(0, 0, 512, 128);
+  ctx.fillStyle = '#f1d7a3'; ctx.font = 'bold 42px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(text, 256, 80);
+  const texture = new THREE.CanvasTexture(c); const m = new THREE.Mesh(new THREE.PlaneGeometry(13, 3.25), new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }));
+  m.position.set(x, 6, z); m.rotation.y = Math.PI; scene.add(m);
+}
+sign('KATHMANDU  ·  काठमाडौँ', 0, -55);
+
+// Distant green hills and Himalayan silhouettes frame the valley.
+for (let i = 0; i < 18; i++) {
+  const a = i / 18 * Math.PI * 2, r = 215 + Math.random() * 20;
+  const hill = new THREE.Mesh(new THREE.ConeGeometry(28 + Math.random() * 20, 38 + Math.random() * 26, 7), mat(i % 2 ? 0x657c70 : 0x778b7b));
+  hill.position.set(Math.cos(a) * r, 12, Math.sin(a) * r); hill.scale.z = 1.6; hill.castShadow = true; scene.add(hill);
+}
+for (let i = 0; i < 9; i++) {
+  const peak = new THREE.Mesh(new THREE.ConeGeometry(22 + Math.random() * 12, 55 + Math.random() * 25, 6), mat(0xc8d2d0));
+  peak.position.set(-185 + i * 46, 25, -270 - Math.random() * 25); peak.castShadow = true; scene.add(peak);
+}
+
+// Player motorcycle — built from original low-poly mechanical shapes.
+const bike = new THREE.Group(); scene.add(bike);
+const bikeFrame = new THREE.Group(); bike.add(bikeFrame);
+const metal = new THREE.MeshStandardMaterial({ color: 0x202b30, metalness: .68, roughness: .32 });
+const red = new THREE.MeshStandardMaterial({ color: 0xb94732, metalness: .28, roughness: .4 });
+const rubber = new THREE.MeshStandardMaterial({ color: 0x16191a, roughness: .96 });
+function cylinder(parent, radius, length, material, x, y, z, axis = 'x') {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 16), material);
+  if (axis === 'x') m.rotation.z = Math.PI / 2;
+  if (axis === 'z') m.rotation.x = Math.PI / 2;
+  m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+}
+cylinder(bikeFrame, .48, .22, rubber, 0, .52, -1.05);
+cylinder(bikeFrame, .48, .22, rubber, 0, .52, 1.05);
+cylinder(bikeFrame, .27, .25, metal, 0, .52, -1.05);
+cylinder(bikeFrame, .27, .25, metal, 0, .52, 1.05);
+box(bikeFrame, .24, .22, 1.9, metal, 0, .85, 0);
+box(bikeFrame, .55, .42, .9, red, 0, 1.15, -.18);
+box(bikeFrame, .48, .2, .65, materials.dark, 0, 1.45, .35);
+box(bikeFrame, .62, .12, .34, materials.dark, 0, 1.5, .82);
+const handle = box(bikeFrame, 1.05, .08, .08, metal, 0, 1.55, 1.05);
+cylinder(bikeFrame, .16, .14, materials.gold, 0, 1.2, 1.1, 'z');
+bike.position.set(0, 0, 36);
+
+// Pedestrian avatar.
+const person = new THREE.Group(); scene.add(person);
+const skin = mat(0xb9825f), shirt = mat(0x315b63), pants = mat(0x30343d);
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.32, .65, 4, 8), shirt); torso.position.y = 1.2; torso.castShadow = true; person.add(torso);
+const head = new THREE.Mesh(new THREE.SphereGeometry(.24, 16, 12), skin); head.position.y = 1.92; person.add(head);
+const legL = box(person, .2, .7, .22, pants, -.16, .45, 0), legR = box(person, .2, .7, .22, pants, .16, .45, 0);
+person.visible = false;
+
+const keys = new Set(); let riding = true, speed = 0, heading = Math.PI, walkHeading = Math.PI;
+let cameraYaw = 0, cameraPitch = .22, clockSeconds = 8.5 * 3600, toastTimer = 0;
+const toast = document.querySelector('#toast');
+function notify(message) { toast.textContent = message; toast.classList.add('show'); toastTimer = 2.7; }
+function toggleMode() {
+  riding = !riding; bike.visible = riding; person.visible = !riding;
+  if (!riding) { person.position.copy(bike.position); person.position.y = 0; person.rotation.y = heading; speed = 0; }
+  document.querySelector('#mode').textContent = riding ? 'MOTORCYCLE' : 'ON FOOT';
+  document.querySelector('#hint').textContent = riding ? 'WASD / ARROWS TO DRIVE' : 'WASD / ARROWS TO WALK';
+  document.querySelector('#vehicle-label').textContent = riding ? 'CITY MOTORCYCLE' : 'KATHMANDU EXPLORER';
+  notify(riding ? 'Back on the motorcycle.' : 'You are now exploring on foot.');
+}
+function setKey(k, down) { if (down) keys.add(k); else keys.delete(k); }
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase(); setKey(k, true);
+  if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+  if (k === 'e' && !e.repeat) toggleMode();
+  if (k === 'm' && !e.repeat) document.querySelector('#map-panel').classList.toggle('open');
+  if (k === 'escape') document.querySelector('#map-panel').classList.remove('open');
+});
+addEventListener('keyup', e => setKey(e.key.toLowerCase(), false));
+document.querySelector('#close-map').addEventListener('click', () => document.querySelector('#map-panel').classList.remove('open'));
+for (const btn of document.querySelectorAll('[data-key]')) {
+  const k = btn.dataset.key;
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); btn.setPointerCapture(e.pointerId); setKey(k, true); });
+  for (const ev of ['pointerup','pointercancel','lostpointercapture']) btn.addEventListener(ev, () => setKey(k, false));
+}
+document.querySelector('#mobile-brake').addEventListener('pointerdown', () => setKey(' ', true));
+document.querySelector('#mobile-brake').addEventListener('pointerup', () => setKey(' ', false));
+document.querySelector('#mobile-toggle').addEventListener('click', toggleMode);
+
+const clockEl = document.querySelector('#clock');
+function updateClock(dt) {
+  clockSeconds = (clockSeconds + dt * 90) % 86400;
+  const h = Math.floor(clockSeconds / 3600), m = Math.floor(clockSeconds % 3600 / 60);
+  clockEl.textContent = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  const night = h < 6 || h > 18;
+  scene.background.set(night ? 0x172638 : 0x9db8c2);
+  scene.fog.color.set(night ? 0x172638 : 0x9db8c2);
+  sun.intensity = night ? .25 : 3.1;
+}
+const clock = new THREE.Clock();
+const desiredCam = new THREE.Vector3();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), .04);
+  const forward = keys.has('w') || keys.has('arrowup'), backward = keys.has('s') || keys.has('arrowdown');
+  const left = keys.has('a') || keys.has('arrowleft'), right = keys.has('d') || keys.has('arrowright');
+  if (riding) {
+    if (forward) speed = Math.min(speed + 18 * dt, 72);
+    else if (backward) speed = Math.max(speed - 28 * dt, -13);
+    else speed *= Math.pow(.965, dt * 60);
+    if (keys.has(' ')) speed *= Math.pow(.82, dt * 60);
+    if (Math.abs(speed) > .4) heading += (left ? 1 : 0) * dt * Math.sign(speed) * Math.min(1.9, Math.abs(speed) / 12) - (right ? 1 : 0) * dt * Math.sign(speed) * Math.min(1.9, Math.abs(speed) / 12);
+    bike.position.x += Math.sin(heading) * speed * dt * .22;
+    bike.position.z += Math.cos(heading) * speed * dt * .22;
+    bike.position.x = THREE.MathUtils.clamp(bike.position.x, -235, 235);
+    bike.position.z = THREE.MathUtils.clamp(bike.position.z, -235, 235);
+    bike.rotation.y = heading;
+    bikeFrame.rotation.z = THREE.MathUtils.clamp((left ? .16 : 0) - (right ? .16 : 0), -.2, .2);
+  } else {
+    const move = (forward ? 1 : 0) - (backward ? 1 : 0);
+    const turn = (left ? 1 : 0) - (right ? 1 : 0);
+    walkHeading += turn * dt * 2.4;
+    person.rotation.y = walkHeading;
+    person.position.x += Math.sin(walkHeading) * move * dt * 7;
+    person.position.z += Math.cos(walkHeading) * move * dt * 7;
+    person.position.x = THREE.MathUtils.clamp(person.position.x, -235, 235);
+    person.position.z = THREE.MathUtils.clamp(person.position.z, -235, 235);
+    person.position.y = Math.abs(Math.sin(performance.now() * .012)) * (move ? .07 : 0);
+    legL.rotation.x = move ? Math.sin(performance.now() * .012) * .6 : 0;
+    legR.rotation.x = -legL.rotation.x;
+  }
+  const actor = riding ? bike : person;
+  const actorHeading = riding ? heading : walkHeading;
+  const dist = riding ? 10 : 7;
+  desiredCam.set(actor.position.x - Math.sin(actorHeading) * dist, actor.position.y + (riding ? 5.2 : 4.2), actor.position.z - Math.cos(actorHeading) * dist);
+  camera.position.lerp(desiredCam, 1 - Math.pow(.001, dt));
+  const look = new THREE.Vector3(actor.position.x + Math.sin(actorHeading) * 2, actor.position.y + 1.2, actor.position.z + Math.cos(actorHeading) * 2);
+  camera.lookAt(look);
+  updateClock(dt);
+  document.querySelector('#speed').textContent = String(Math.round(Math.abs(speed))).padStart(3, '0');
+  const p = actor.position;
+  document.querySelector('#coordinates').textContent = (27.7172 + p.z * .00012).toFixed(4) + '° N · ' + (85.3240 + p.x * .00012).toFixed(4) + '° E';
+  const d = Math.hypot(p.x, p.z + 34);
+  document.querySelector('#location').textContent = d < 33 ? 'DURBAR SQUARE' : Math.hypot(p.x, p.z) < 45 ? 'OLD KATHMANDU' : 'KATHMANDU VALLEY';
+  if (toastTimer > 0 && (toastTimer -= dt) <= 0) toast.classList.remove('show');
+  renderer.render(scene, camera);
+}
+animate();
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+});
+document.querySelector('#loading').classList.add('done');
+setTimeout(() => document.querySelector('#loading')?.remove(), 750);
+notify('Welcome to Kathmandu. Explore freely.');
