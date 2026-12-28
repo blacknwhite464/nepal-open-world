@@ -5,6 +5,52 @@ export const MAP_CENTER = { lat: 27.7048, lon: 85.3076 };
 // Start with a compact central-Kathmandu area so the first real map appears quickly.
 const VALLEY_BOUNDS = { south: 27.68, west: 85.27, north: 27.74, east: 85.35 };
 const TILE_ROWS = 1, TILE_COLS = 1;
+// Raster street tiles provide an immediate, recognizable real map even when Overpass vector data is slow.
+export function loadKathmanduRasterMap(scene) {
+  const zoom = 14;
+  const lat = MAP_CENTER.lat, lon = MAP_CENTER.lon;
+  const n = 2 ** zoom;
+  const centerX = (lon + 180) / 360 * n;
+  const latRad = lat * Math.PI / 180;
+  const centerY = (1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2 * n;
+  const group = new THREE.Group();
+  group.name = 'REAL_OPENSTREETMAP_RASTER_TILES';
+  const tileMeters = 40075016.686 * Math.cos(latRad) / n;
+  const tileGeo = new THREE.PlaneGeometry(tileMeters, tileMeters);
+  const loader = new THREE.TextureLoader();
+  loader.crossOrigin = 'anonymous';
+  const jobs = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = Math.floor(centerX) + dx;
+      const ty = Math.floor(centerY) + dy;
+      const url = `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`;
+      const x = (tx + 0.5 - centerX) * tileMeters;
+      const z = (centerY - (ty + 0.5)) * tileMeters;
+      const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const mesh = new THREE.Mesh(tileGeo, material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, 0.04, z);
+      group.add(mesh);
+      jobs.push(new Promise(resolve => {
+        loader.load(url, texture => {
+          texture.colorSpace = THREE.SRGBColorSpace;
+          material.map = texture;
+          material.needsUpdate = true;
+          resolve(true);
+        }, undefined, error => {
+          console.warn('OSM raster tile failed:', url, error);
+          resolve(false);
+        });
+      }));
+    }
+  }
+  scene.add(group);
+  return Promise.all(jobs).then(results => ({
+    group, loadedTiles: results.filter(Boolean).length, totalTiles: results.length
+  }));
+}
+
 export function geoToWorld(lat, lon) {
   const x = (lon - MAP_CENTER.lon) * 111320 * Math.cos(MAP_CENTER.lat * Math.PI / 180);
   const z = (MAP_CENTER.lat - lat) * 110540;
