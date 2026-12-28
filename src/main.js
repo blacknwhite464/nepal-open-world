@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { loadKathmanduOSM, loadKathmanduRasterMap, loadKathmanduTerrain, geoToWorld } from './real-map.js';
+import { loadKathmanduOSM, loadKathmanduRasterMap, loadKathmanduTerrain, geoToWorld, getKathmanduElevationAtWorld } from './real-map.js';
 
 // NEPAL OPEN WORLD — original, procedural Kathmandu Valley prototype.
 const canvas = document.querySelector('#game-canvas');
@@ -284,7 +284,7 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
   if (rasterBasemap) rasterBasemap.visible = true;
   buildings.length = 0;
   buildings.push(...map.collisionBounds);
-  bike.position.set(map.spawn.x, 0, map.spawn.z);
+  bike.position.set(map.spawn.x, getKathmanduElevationAtWorld(map.spawn.x, map.spawn.z), map.spawn.z);
   person.position.copy(bike.position);
   realMapLoaded = true;
   clearTimeout(mapLoadingFailsafe);
@@ -486,6 +486,7 @@ function animate() {
     bike.position.z += Math.cos(heading) * (speed / 3.6) * dt;
     bike.position.x = THREE.MathUtils.clamp(bike.position.x, -9000, 15500);
     bike.position.z = THREE.MathUtils.clamp(bike.position.z, -11000, 10000);
+    bike.position.y = getKathmanduElevationAtWorld(bike.position.x, bike.position.z);
     resolveBuildingCollision(bike, 1.45);
     bike.rotation.y = heading;
     const leanTarget = steer * Math.min(.48, Math.abs(speed) / 105);
@@ -501,6 +502,7 @@ function animate() {
     person.position.z += Math.cos(walkHeading) * move * dt * 7;
     person.position.x = THREE.MathUtils.clamp(person.position.x, -9000, 15500);
     person.position.z = THREE.MathUtils.clamp(person.position.z, -11000, 10000);
+    person.position.y = getKathmanduElevationAtWorld(person.position.x, person.position.z);
     resolveBuildingCollision(person, .48);
     person.position.y = Math.abs(Math.sin(performance.now() * .012)) * (move ? .07 : 0);
     legL.rotation.x = move ? Math.sin(performance.now() * .012) * .6 : 0;
