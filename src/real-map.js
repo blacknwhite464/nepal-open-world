@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 let elevationSampler = null;
 export function getKathmanduElevationAtWorld(x, z) {
@@ -215,20 +216,38 @@ function roadWidth(highway) {
 function segment(group, a, b, width, material, y = null) {
   const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
   if (length < 0.5) return;
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.13, length + 0.35), material);
-  mesh.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
+  const geometry = new THREE.BoxGeometry(width, 0.13, length + 0.35);
+  const position = new THREE.Vector3((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
+  const quaternion = new THREE.Quaternion();
   if (y === null) {
     const heightA = getKathmanduElevationAtWorld(a.x, a.z);
     const heightB = getKathmanduElevationAtWorld(b.x, b.z);
-    mesh.position.y = (heightA + heightB) / 2 + 0.08;
-    // Rotate the road segment along the actual DEM slope as well as its map bearing.
+    position.y = (heightA + heightB) / 2 + 0.08;
     const direction = new THREE.Vector3(dx, heightB - heightA, dz).normalize();
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
+    quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
   } else {
-    mesh.position.y = y;
-    mesh.rotation.y = Math.atan2(dx, dz);
+    position.y = y;
+    quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz));
   }
-  group.add(mesh);
+  const matrix = new THREE.Matrix4().compose(position, quaternion, new THREE.Vector3(1, 1, 1));
+  geometry.applyMatrix4(matrix);
+  const batches = group.userData.segmentBatches || (group.userData.segmentBatches = new Map());
+  if (!batches.has(material)) batches.set(material, []);
+  batches.get(material).push(geometry);
+}
+function finishSegmentBatches(group) {
+  const batches = group.userData.segmentBatches;
+  if (!batches) return;
+  for (const [material, geometries] of batches) {
+    if (!geometries.length) continue;
+    const merged = mergeGeometries(geometries, false);
+    geometries.forEach(geometry => geometry.dispose());
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    group.add(new THREE.Mesh(merged, material));
+  }
+  batches.clear();
+  delete group.userData.segmentBatches;
 }
 function polygonMesh(points, material, y) {
   if (points.length < 4) return null;
@@ -349,7 +368,7 @@ export async function loadKathmanduOSM(scene) {
       const mesh = polygonMesh(points, isWater ? waterMaterial : isWood ? woodlandMaterial : parkMaterial, isWater ? 0.012 : 0.004);
       if (mesh) { (isWater ? waterways : greenSpaces).add(mesh); if (!isWater) greenCount++; }
     }
-    if (tags.building && points.length >= 4 && buildingCount < 24000) {
+    if (tags.building && points.length >= 4 && buildingCount < 6500) {
       const ring = points.map(p => [p.x, -p.z]);
       if (Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) > 0.1) ring.push(ring[0]);
       const shape = new THREE.Shape();
@@ -397,6 +416,8 @@ export async function loadKathmanduOSM(scene) {
     mesh.name = 'BATCHED_REAL_KATHMANDU_BUILDINGS_' + i;
     buildings.add(mesh);
   }
+  finishSegmentBatches(roads);
+  finishSegmentBatches(waterways);
   if (!roadCount) throw new Error('OpenStreetMap returned no road geometry');
   scene.add(greenSpaces, waterways, roads, buildings);
   return { roads, buildings, greenSpaces, waterways, collisionBounds, roadPaths, roadGraph: [...roadGraph.values()], roadCount, buildingCount, greenCount, waterwayCount, loadedTiles: tileResults.length, failedTiles: tileErrors.length, spawn: spawn || { x: 0, z: 0 } };
