@@ -388,6 +388,33 @@ export async function loadKathmanduOSM(scene) {
   } catch (error) {
     console.info('Google Open Buildings asset not installed yet; using OSM buildings:', error?.message || error);
   }
+
+  // Match Google's 2023 height estimates to the exact OSM way IDs.
+  // Footprints and road geometry remain sourced from the live OSM tiles.
+  let googleHeightCount = 0;
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}data/kathmandu-google-height-by-osm-id.json`, {
+      signal: AbortSignal.timeout(9000)
+    });
+    if (response.ok) {
+      const heightByOsmId = await response.json();
+      for (const [id, rawHeight] of Object.entries(heightByOsmId)) {
+        const way = waysById.get(Number(id));
+        if (!way?.tags?.building) continue;
+        const height = Number(rawHeight);
+        if (!Number.isFinite(height) || height < 2 || height > 100) continue;
+        way.tags.height = String(height);
+        way.tags['height:source'] = 'Google Open Buildings 2023';
+        googleHeightCount++;
+      }
+    } else {
+      console.info('Google building-height database not installed; using OSM height fallback.');
+    }
+  } catch (error) {
+    console.info('Google building-height database unavailable; using OSM height fallback:', error?.message || error);
+  }
+  console.info('Google Open Buildings height matches:', googleHeightCount);
+
   const ways = [...waysById.values()];
   const roads = new THREE.Group(); roads.name = 'REAL_OPENSTREETMAP_ROADS';
   const buildings = new THREE.Group(); buildings.name = 'REAL_OPENSTREETMAP_BUILDING_FOOTPRINTS';
@@ -482,7 +509,7 @@ export async function loadKathmanduOSM(scene) {
       const roofHeight = Math.max(0, Math.min(8, Number.parseFloat(String(tags['roof:height'] || '').replace(/m$/i, '')) || 0));
       // Google Open Buildings heights are estimates; prefer valid mapped height,
       // otherwise retain the OSM height/levels fallback.
-      const height = Math.max(3.2, Math.min(55, (Number.isFinite(explicitHeight) && explicitHeight > 0 ? explicitHeight : levels * 3.05) + roofHeight));
+      const height = Math.max(3.2, Math.min(80, (Number.isFinite(explicitHeight) && explicitHeight > 0 ? explicitHeight : levels * 3.05) + roofHeight));
       const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
       geometry.rotateX(-Math.PI / 2);
       const baseY = points.reduce((sum, point) => sum + getKathmanduElevationAtWorld(point.x, point.z), 0) / points.length;
