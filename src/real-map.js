@@ -30,7 +30,7 @@ export function loadKathmanduRasterMap(scene) {
         const ty = Math.floor(centerY) + dy;
         const x = (tx + 0.5 - centerX) * tileMeters;
         const z = (centerY - (ty + 0.5)) * tileMeters;
-        const tileGeo = new THREE.PlaneGeometry(tileMeters, tileMeters, 16, 16);
+        const tileGeo = new THREE.PlaneGeometry(tileMeters, tileMeters, 32, 32);
         tileGeo.rotateX(-Math.PI / 2);
         const vertices = tileGeo.getAttribute('position');
         for (let vertex = 0; vertex < vertices.count; vertex++) {
@@ -62,10 +62,10 @@ export function loadKathmanduRasterMap(scene) {
   };
   // Broad lower-resolution imagery covers the whole playable valley. A sharper
   // zoom-16 layer covers central Kathmandu for street-level riding.
-  addLayer(14, 3, -0.42, 'VALLEY_SATELLITE');
-  addLayer(16, 3, -0.38, 'CENTRAL_KATHMANDU_SATELLITE');
+  addLayer(14, 3, 0.025, 'VALLEY_SATELLITE');
+  addLayer(16, 3, 0.04, 'CENTRAL_KATHMANDU_SATELLITE');
   // Higher-detail imagery for the playable central riding area.
-  addLayer(18, 1, -0.34, 'STREET_LEVEL_KATHMANDU_SATELLITE');
+  addLayer(18, 1, 0.055, 'STREET_LEVEL_KATHMANDU_SATELLITE');
   scene.add(group);
   return Promise.all(jobs).then(results => ({
     group, loadedTiles: results.filter(Boolean).length, totalTiles: results.length
