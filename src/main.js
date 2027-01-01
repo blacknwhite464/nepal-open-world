@@ -923,17 +923,34 @@ function animate() {
     else speed *= Math.pow(.965, dt * 60);
     if (keys.has(' ')) speed *= Math.pow(.82, dt * 60);
     const steer = (left ? 1 : 0) - (right ? 1 : 0);
-    if (Math.abs(speed) > .6) heading += steer * dt * Math.sign(speed) * Math.min(1.55, Math.abs(speed) / 16);
-    bike.position.x += Math.sin(heading) * (speed / 3.6) * dt;
-    bike.position.z += Math.cos(heading) * (speed / 3.6) * dt;
+    // Speed-sensitive bicycle steering: the front wheel angle is limited at
+    // speed, and yaw rate follows velocity / wheelbase rather than a fixed turn.
+    const speedMs = speed / 3.6;
+    const steerAngle = steer * THREE.MathUtils.lerp(0.34, 0.17, THREE.MathUtils.clamp(Math.abs(speed) / 72, 0, 1));
+    if (Math.abs(speedMs) > 0.12) {
+      const yawRate = speedMs / 2.24 * Math.tan(steerAngle);
+      heading += THREE.MathUtils.clamp(yawRate, -1.35, 1.35) * dt;
+    }
+    bike.position.x += Math.sin(heading) * speedMs * dt;
+    bike.position.z += Math.cos(heading) * speedMs * dt;
     bike.position.x = THREE.MathUtils.clamp(bike.position.x, -11000, 16500);
     bike.position.z = THREE.MathUtils.clamp(bike.position.z, -12000, 12000);
     bike.position.y = getKathmanduElevationAtWorld(bike.position.x, bike.position.z);
     resolveBuildingCollision(bike, 1.45);
     bike.rotation.y = heading;
-    const leanTarget = steer * Math.min(.48, Math.abs(speed) / 105);
-    bikeFrame.rotation.z = THREE.MathUtils.damp(bikeFrame.rotation.z, -leanTarget, 7, dt);
-    steering.rotation.y = THREE.MathUtils.damp(steering.rotation.y, steer * .34, 9, dt);
+    const leanTarget = THREE.MathUtils.clamp(-(speedMs * speedMs / 9.81) * Math.tan(steerAngle) / 2.24, -.52, .52);
+    bikeFrame.rotation.z = THREE.MathUtils.damp(bikeFrame.rotation.z, leanTarget, 5.5, dt);
+    const terrainAhead = getKathmanduElevationAtWorld(
+      bike.position.x + Math.sin(heading) * 3,
+      bike.position.z + Math.cos(heading) * 3
+    );
+    const terrainBehind = getKathmanduElevationAtWorld(
+      bike.position.x - Math.sin(heading) * 3,
+      bike.position.z - Math.cos(heading) * 3
+    );
+    const roadPitch = Math.atan2(terrainAhead - terrainBehind, 6);
+    bikeFrame.rotation.x = THREE.MathUtils.damp(bikeFrame.rotation.x, -roadPitch, 4.5, dt);
+    steering.rotation.y = THREE.MathUtils.damp(steering.rotation.y, steerAngle, 9, dt);
     for (const wheel of wheels) wheel.rotation.x += (speed / 3.6) * dt / .43;
   } else {
     const move = (forward ? 1 : 0) - (backward ? 1 : 0);
