@@ -325,13 +325,13 @@ for (const side of [-1,1]) {
 }
 bike.position.set(0, 0, 36);
 
-// Show real OpenStreetMap street-map tiles immediately; vector building/road geometry follows when available.
+// Show real satellite imagery immediately; mapped road/building geometry follows when available.
 terrainReady.catch(() => null).then(() => loadKathmanduRasterMap(scene)).then(result => {
   if (result.loadedTiles > 0) {
     generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
     generatedBuildingGroups.forEach(group => { group.visible = false; });
     proceduralDecorations.visible = false;
-    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL MAP TILES ' + result.loadedTiles + '/49 <span class="divider">/</span> KATHMANDU';
+    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> SATELLITE MAP ' + result.loadedTiles + '/' + result.totalTiles <span class="divider">/</span> KATHMANDU';
     notify('Kathmandu street map tiles displayed. Loading detailed roads and buildings...');
   } else {
     // A failed raster request must never hide the playable Kathmandu fallback.
@@ -366,8 +366,8 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
   generatedBuildingGroups.forEach(group => { group.visible = false; });
   proceduralDecorations.visible = false;
   scene.traverse(object => { if (['PROCEDURAL_LANDMARK_MARKER', 'PROCEDURAL_PAGODA', 'PROCEDURAL_TRAFFIC'].includes(object.name)) object.visible = false; });
-  // Keep the real OSM raster street labels/blocks visible beneath detailed vector roads and buildings.
-  const rasterBasemap = scene.getObjectByName('REAL_OPENSTREETMAP_RASTER_TILES');
+  // Keep the satellite imagery visible beneath mapped roads and 3D building footprints.
+  const rasterBasemap = scene.getObjectByName('REAL_ESRI_SATELLITE_IMAGERY');
   if (rasterBasemap) rasterBasemap.visible = true;
   buildings.length = 0;
   buildings.push(...map.collisionBounds);
