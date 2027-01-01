@@ -25,3 +25,5 @@
 
 /* Kathmandu road signals and vehicle indicator controls */
 .mobile-actions #mobile-left-indicator,.mobile-actions #mobile-right-indicator{border-color:#e6a34d;color:#ffd08b}
+
+.build-stamp{position:fixed;right:18px;bottom:82px;z-index:8;color:#c6d1ce;font:600 9px/1.2 ui-monospace,monospace;letter-spacing:.12em;opacity:.78;text-align:right;pointer-events:none}@media(max-width:700px){.build-stamp{right:12px;bottom:116px;font-size:8px}}
