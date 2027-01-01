@@ -7,6 +7,9 @@ An original, browser-first 3D motorcycle exploration game built with Three.js. T
 - Three.js scene, third-person motorcycle, rider model, steering, acceleration, braking, walking mode and keyboard/touch controls.
 - Real-world Kathmandu Valley road and building footprints requested from OpenStreetMap Overpass.
 - Building massing generated from mapped footprints, with Google Open Buildings height estimates matched to OSM way IDs where available.
+- Instanced Kathmandu rooftop parapets, water tanks, solar hot-water collectors and service sheds; mapped facade windows and balconies.
+- OSM road graph junction aprons and terrain-draped road ribbons.
+- Speed-sensitive motorcycle steering, lean and DEM-following pitch response.
 - Esri World Imagery satellite basemap tiles.
 - AWS Terrain Tiles (Terrarium DEM) elevation surface, with a flat playable fallback if terrain data is unavailable.
 - Mapped waterways, green spaces, road graph/navigation, landmarks, ambient traffic and discovery HUD.
@@ -47,12 +50,13 @@ The production site is generated in `dist/`. The GitHub Pages workflow downloads
 
 ## Development roadmap
 
-1. **Lock down the Kathmandu map** — reliable central-city coverage, correct coordinate alignment, road/building collision, terrain alignment and repeatable offline build assets.
-2. **Improve real buildings** — validate height coverage, roof forms, facade detail and missing-building coverage without duplicating OSM footprints.
-3. **Improve motorcycle feel** — suspension/lean, road-following, braking, camera tuning, collisions and a higher-detail properly licensed bike asset.
-4. **Living streets** — lane-aware traffic, signals, pedestrian crossings and pedestrian navigation.
-5. **Expand the world** — finish Kathmandu, then add Lalitpur and Bhaktapur, followed by Pokhara and other cities using the same tiled streaming pipeline.
-6. **Performance and release** — LOD, spatial streaming, mobile GPU budgets, save data, sound and quality settings.
+1. **Kathmandu map foundation (in progress)** — reliable central-city coverage, correct coordinate alignment, terrain-following roads, mapped junctions, building collision and repeatable offline assets.
+2. **Real building detail (in progress)** — mapped footprints/heights, facade windows, balconies, parapets, rooftop tanks, solar collectors and service structures; improve roof-shape tagging and coverage next.
+3. **Motorcycle handling (in progress)** — speed-sensitive steering, physical lean and terrain pitch response; next add suspension travel, traction/braking and camera damping.
+4. **Living streets** — expand route-following traffic, lane behaviour, signals, pedestrian crossings and pedestrian navigation.
+5. **Valley streaming** — load/unload OSM, imagery and DEM sectors around the player with LOD and cache management.
+6. **City expansion** — make map bounds/data manifests configurable, finish Kathmandu Valley, then add Pokhara and other cities using the same streaming pipeline.
+7. **Performance and release** — mobile GPU budgets, save data, sound, quality settings and automated browser QA.
 
 ## Data, licensing and realism
 
