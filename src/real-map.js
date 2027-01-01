@@ -440,6 +440,8 @@ export async function loadKathmanduOSM(scene) {
   const tankMaterial = new THREE.MeshStandardMaterial({ color: 0x66747a, roughness: 0.72, metalness: 0.12 });
   const windowMatrices = [];
   const tankMatrices = [];
+  const roofGeometries = [];
+  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x777b78, roughness: 0.98, metalness: 0 });
   const facadeWindow = new THREE.BoxGeometry(0.92, 1.08, 0.10);
   const tankGeometry = new THREE.CylinderGeometry(0.58, 0.58, 1.05, 10);
   const parkMaterial = new THREE.MeshStandardMaterial({ color: 0x557d55, roughness: 1, side: THREE.DoubleSide });
@@ -514,6 +516,12 @@ export async function loadKathmanduOSM(scene) {
       geometry.rotateX(-Math.PI / 2);
       const baseY = points.reduce((sum, point) => sum + getKathmanduElevationAtWorld(point.x, point.z), 0) / points.length;
       geometry.translate(0, baseY + 0.10, 0);
+      // Give every real OSM footprint a separate, flat concrete rooftop surface.
+      // This breaks the single-colour extrusion look without inventing new footprints.
+      const roofGeometry = new THREE.ShapeGeometry(shape);
+      roofGeometry.rotateX(-Math.PI / 2);
+      roofGeometry.translate(0, baseY + height + 0.13, 0);
+      roofGeometries.push(roofGeometry);
       const materialIndex = /apartments|commercial|office|hotel|hospital|university|school/.test(buildingType) ? 2 :
         /industrial|warehouse/.test(buildingType) ? 3 :
         /religious|temple|church|monastery/.test(buildingType) ? 4 :
@@ -588,6 +596,17 @@ export async function loadKathmanduOSM(scene) {
     windows.instanceMatrix.needsUpdate = true;
     windows.name = 'REAL_KATHMANDU_FACADE_WINDOWS';
     buildings.add(windows);
+  }
+  if (roofGeometries.length) {
+    const mergedRoofs = mergeGeometries(roofGeometries, false);
+    roofGeometries.forEach(geometry => geometry.dispose());
+    if (mergedRoofs) {
+      mergedRoofs.computeBoundingSphere();
+      const roofs = new THREE.Mesh(mergedRoofs, roofMaterial);
+      roofs.name = 'REAL_KATHMANDU_CONCRETE_ROOFTOPS';
+      roofs.receiveShadow = true;
+      buildings.add(roofs);
+    }
   }
   if (tankMatrices.length) {
     const tanks = new THREE.InstancedMesh(tankGeometry, tankMaterial, tankMatrices.length);
