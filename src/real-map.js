@@ -55,7 +55,8 @@ export function loadKathmanduRasterMap(scene) {
           }, undefined, error => {
             console.warn('Satellite imagery tile failed:', url, error);
             resolve(false);
-          }));
+          });
+        }));
       }
     }
   };
