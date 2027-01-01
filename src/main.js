@@ -409,6 +409,7 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
   spawnTrafficSignals();
   bike.position.set(map.spawn.x, getKathmanduElevationAtWorld(map.spawn.x, map.spawn.z), map.spawn.z);
   person.position.copy(bike.position);
+  restorePlayerState();
   realMapLoaded = true;
   clearTimeout(mapLoadingFailsafe);
   document.querySelector('#loading')?.classList.add('done');
@@ -654,6 +655,47 @@ function startNavigation(place) {
   notify('Road route ready to ' + place.name + '. Follow the turquoise line.');
 }
 const SAVE_KEY = 'nepal-open-world-save-v1';
+const PLAYER_SAVE_KEY = 'nepal-open-world-player-v1';
+let playerSaveTick = 0;
+function readPlayerState() {
+  try {
+    const value = JSON.parse(localStorage.getItem(PLAYER_SAVE_KEY) || 'null');
+    if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.z)) return null;
+    return value;
+  } catch { return null; }
+}
+function savePlayerState() {
+  try {
+    const actor = riding ? bike : person;
+    localStorage.setItem(PLAYER_SAVE_KEY, JSON.stringify({
+      x: actor.position.x, z: actor.position.z,
+      heading, walkHeading, riding, cameraMode,
+      savedAt: Date.now()
+    }));
+  } catch { /* Private browsing or storage limits: keep the session playable. */ }
+}
+function restorePlayerState() {
+  const saved = readPlayerState();
+  if (!saved) return;
+  const x = THREE.MathUtils.clamp(saved.x, -10500, 10500);
+  const z = THREE.MathUtils.clamp(saved.z, -10500, 10500);
+  bike.position.set(x, getKathmanduElevationAtWorld(x, z), z);
+  person.position.copy(bike.position);
+  if (Number.isFinite(saved.heading)) heading = saved.heading;
+  if (Number.isFinite(saved.walkHeading)) walkHeading = saved.walkHeading;
+  if (typeof saved.riding === 'boolean') {
+    riding = saved.riding;
+    bike.visible = riding;
+    person.visible = !riding;
+    document.querySelector('#mode').textContent = riding ? 'MOTORCYCLE' : 'ON FOOT';
+    document.querySelector('#hint').textContent = riding ? 'WASD / ARROWS TO DRIVE' : 'WASD / ARROWS TO WALK';
+    document.querySelector('#vehicle-label').textContent = riding ? 'CITY MOTORCYCLE' : 'KATHMANDU EXPLORER';
+  }
+  if (saved.cameraMode === 'chase' || saved.cameraMode === 'rider') cameraMode = saved.cameraMode;
+  speed = 0;
+  notify('Saved Kathmandu journey restored.');
+}
+addEventListener('pagehide', savePlayerState);
 function loadDiscoveredLandmarks() {
   try {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || '[]');
@@ -1003,6 +1045,11 @@ function animate() {
     item.marker.position.y = getKathmanduElevationAtWorld(item.place.x, item.place.z);
   }
   const actor = riding ? bike : person;
+  playerSaveTick += dt;
+  if (realMapLoaded && playerSaveTick >= 5) {
+    playerSaveTick = 0;
+    savePlayerState();
+  }
   rasterStreamTick += dt;
   if (rasterStreamTick >= 0.5 && satelliteMapLoaded && satelliteMapGroup) {
     rasterStreamTick = 0;
