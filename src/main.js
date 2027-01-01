@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { loadKathmanduOSM, loadKathmanduRasterMap, loadKathmanduTerrain, geoToWorld, getKathmanduElevationAtWorld } from './real-map.js';
+import { loadKathmanduOSM, loadKathmanduRasterMap, loadKathmanduTerrain, geoToWorld, getKathmanduElevationAtWorld, updateKathmanduRasterStreaming } from './real-map.js';
 
 // NEPAL OPEN WORLD — original, procedural Kathmandu Valley prototype.
 const canvas = document.querySelector('#game-canvas');
