@@ -264,6 +264,10 @@ loadKathmanduRasterMap(scene).then(result => {
 // Replace the placeholder street grid with real OpenStreetMap roads and building footprints.
 let realMapLoaded = false;
 let realTrafficRoutes = [];
+let realRoadGraph = [];
+let activeNavigation = null;
+let navigationLine = null;
+let navigationHud = null;
 // Never trap the player on a loading screen if public map servers are slow.
 // The procedural prototype remains playable while the real map request continues.
 const mapLoadingFailsafe = setTimeout(() => {
@@ -285,6 +289,7 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
   if (rasterBasemap) rasterBasemap.visible = true;
   buildings.length = 0;
   buildings.push(...map.collisionBounds);
+  realRoadGraph = map.roadGraph || [];
   realTrafficRoutes = (map.roadPaths || []).filter(points => points.length > 4).map(points => {
     const cumulative = [0];
     for (let i = 1; i < points.length; i++) cumulative.push(cumulative[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
@@ -400,24 +405,105 @@ const landmarks = [
 const placesList = document.querySelector('#map-places');
 if (placesList) {
   placesList.innerHTML = landmarks.map((place, index) =>
-    '<button class="map-place" type="button" data-landmark="' + index + '">' +
-    '<span>● ' + place.name + '</span><small>' + place.lat.toFixed(4) + '° N · ' + place.lon.toFixed(4) + '° E · TAP TO GO</small></button>'
+    '<div class="map-place-row"><button class="map-place" type="button" data-navigate="' + index + '">' +
+    '<span>● ' + place.name + '</span><small>' + place.lat.toFixed(4) + '° N · ' + place.lon.toFixed(4) + '° E</small></button>' +
+    '<button class="map-teleport" type="button" data-teleport="' + index + '" title="Jump to destination">JUMP</button></div>'
   ).join('');
   placesList.addEventListener('click', event => {
-    const item = event.target.closest('[data-landmark]');
+    const jump = event.target.closest('[data-teleport]');
+    if (jump) {
+      const place = landmarks[Number(jump.dataset.teleport)];
+      if (!place) return;
+      const actor = riding ? bike : person;
+      actor.position.set(place.x, getKathmanduElevationAtWorld(place.x, place.z), place.z);
+      if (riding) { speed = 0; heading = 0; } else { walkHeading = 0; }
+      bike.position.copy(actor.position); person.position.copy(actor.position);
+      cancelNavigation(false);
+      document.querySelector('#location').textContent = place.name;
+      document.querySelector('#map-panel').classList.remove('open');
+      notify('Jumped to ' + place.name + '.');
+      return;
+    }
+    const item = event.target.closest('[data-navigate]');
     if (!item) return;
-    const place = landmarks[Number(item.dataset.landmark)];
+    const place = landmarks[Number(item.dataset.navigate)];
     if (!place) return;
-    const actor = riding ? bike : person;
-    actor.position.set(place.x, getKathmanduElevationAtWorld(place.x, place.z), place.z);
-    if (riding) { speed = 0; heading = 0; }
-    else { walkHeading = 0; }
-    bike.position.copy(actor.position);
-    person.position.copy(actor.position);
-    document.querySelector('#location').textContent = place.name;
-    document.querySelector('#map-panel').classList.remove('open');
-    notify('Navigated to ' + place.name + '.');
+    startNavigation(place);
   });
+}
+// Turn-by-turn route preview over the connected OSM street graph.
+function nearestRoadNode(x, z) {
+  let best = null, bestDistance = Infinity;
+  for (const node of realRoadGraph) {
+    const distance = Math.hypot(node.x - x, node.z - z);
+    if (distance < bestDistance) { best = node; bestDistance = distance; }
+  }
+  return bestDistance <= 180 ? best : null;
+}
+function findRoadRoute(start, goal) {
+  const nodes = new Map(realRoadGraph.map(node => [node.id, node]));
+  const distance = new Map([[start.id, 0]]), previous = new Map();
+  const open = [{ id: start.id, score: Math.hypot(start.x - goal.x, start.z - goal.z) }];
+  const closed = new Set();
+  while (open.length) {
+    open.sort((a, b) => a.score - b.score);
+    const current = open.shift();
+    if (closed.has(current.id)) continue;
+    if (current.id === goal.id) {
+      const path = [current.id];
+      while (previous.has(path[0])) path.unshift(previous.get(path[0]));
+      return path.map(id => nodes.get(id)).filter(Boolean);
+    }
+    closed.add(current.id);
+    const currentNode = nodes.get(current.id);
+    for (const edge of currentNode?.edges || []) {
+      if (closed.has(edge.to)) continue;
+      const next = nodes.get(edge.to);
+      if (!next) continue;
+      const candidate = distance.get(current.id) + edge.distance;
+      if (candidate >= (distance.get(edge.to) ?? Infinity)) continue;
+      distance.set(edge.to, candidate); previous.set(edge.to, current.id);
+      open.push({ id: edge.to, score: candidate + Math.hypot(next.x - goal.x, next.z - goal.z) });
+    }
+  }
+  return null;
+}
+function cancelNavigation(showMessage = true) {
+  activeNavigation = null;
+  if (navigationLine) { scene.remove(navigationLine); navigationLine.geometry.dispose(); navigationLine.material.dispose(); navigationLine = null; }
+  if (navigationHud) navigationHud.remove();
+  navigationHud = null;
+  if (showMessage) notify('Navigation cancelled.');
+}
+function startNavigation(place) {
+  if (!realRoadGraph.length) { notify('Real road network is still loading. Try again shortly.'); return; }
+  const actor = riding ? bike : person;
+  const start = nearestRoadNode(actor.position.x, actor.position.z);
+  const goal = nearestRoadNode(place.x, place.z);
+  if (!start || !goal) { notify('No mapped road near this destination in the loaded map area.'); return; }
+  const route = findRoadRoute(start, goal);
+  if (!route || route.length < 2) { notify('A connected road route was not found.'); return; }
+  const positions = [];
+  let total = 0;
+  for (let i = 0; i < route.length; i++) {
+    const point = route[i];
+    positions.push(point.x, getKathmanduElevationAtWorld(point.x, point.z) + 1.1, point.z);
+    if (i) total += Math.hypot(point.x - route[i - 1].x, point.z - route[i - 1].z);
+  }
+  cancelNavigation(false);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  navigationLine = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x49e4d0, linewidth: 3, depthTest: false }));
+  navigationLine.renderOrder = 20; scene.add(navigationLine);
+  activeNavigation = { place, route, distance: total };
+  navigationHud = document.createElement('div');
+  navigationHud.className = 'navigation-hud';
+  navigationHud.innerHTML = '<strong>ROUTE ACTIVE</strong><span></span><button type="button">END</button>';
+  navigationHud.querySelector('span').textContent = place.name + ' · ' + (total >= 1000 ? (total / 1000).toFixed(1) + ' km' : Math.round(total) + ' m');
+  navigationHud.querySelector('button').addEventListener('click', () => cancelNavigation());
+  document.querySelector('#app').appendChild(navigationHud);
+  document.querySelector('#map-panel').classList.remove('open');
+  notify('Road route ready to ' + place.name + '. Follow the turquoise line.');
 }
 const SAVE_KEY = 'nepal-open-world-save-v1';
 function loadDiscoveredLandmarks() {
@@ -673,6 +759,24 @@ function animate() {
   updateClock(dt);
   updateTraffic(dt);
   updateAmbientLife(dt);
+  if (activeNavigation && navigationHud) {
+    const actor = riding ? bike : person;
+    let remaining = 0, nearestIndex = 0, nearestDistance = Infinity;
+    for (let i = 0; i < activeNavigation.route.length; i++) {
+      const point = activeNavigation.route[i];
+      const d = Math.hypot(actor.position.x - point.x, actor.position.z - point.z);
+      if (d < nearestDistance) { nearestDistance = d; nearestIndex = i; }
+    }
+    for (let i = nearestIndex + 1; i < activeNavigation.route.length; i++) {
+      const a = activeNavigation.route[i - 1], b = activeNavigation.route[i];
+      remaining += Math.hypot(b.x - a.x, b.z - a.z);
+    }
+    navigationHud.querySelector('span').textContent = activeNavigation.place.name + ' · ' + (remaining >= 1000 ? (remaining / 1000).toFixed(1) + ' km' : Math.round(remaining) + ' m') + (nearestDistance > 65 ? ' · RETURN TO ROUTE' : '');
+    if (nearestDistance < 24 && nearestIndex >= activeNavigation.route.length - 2) {
+      const reached = activeNavigation.place.name;
+      cancelNavigation(false); notify('Arrived near ' + reached + '.');
+    }
+  }
   document.querySelector('#speed').textContent = String(Math.round(Math.abs(speed))).padStart(3, '0');
   const p = actor.position;
   document.querySelector('#coordinates').textContent = (27.7048 - p.z / 110540).toFixed(5) + '° N · ' + (85.3076 + p.x / (111320 * Math.cos(27.7048 * Math.PI / 180))).toFixed(5) + '° E';
