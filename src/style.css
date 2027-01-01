@@ -6,3 +6,14 @@
 
 /* Expanded Kathmandu valley destination directory */
 .map-panel{max-height:72vh;overflow:hidden}.map-places{max-height:52vh;overflow-y:auto;padding-right:5px;overscroll-behavior:contain}.map-place{display:block;width:100%;text-align:left;border:0;border-top:1px solid rgba(255,255,255,.1);background:transparent;color:#eee;padding:10px 4px;font:11px inherit;cursor:pointer}.map-place:hover,.map-place:focus-visible{background:rgba(215,183,125,.13);color:#f2d59d;outline:none}.map-place small{display:block;margin:4px 0 0 16px;color:#aab0a7;font-size:9px}.map-place.discovered{color:#9bc79d}.map-place.discovered span:after{content:'  ✓';color:#9bc79d}
+
+/* Real-road navigation controls */
+.map-place-row{display:flex;align-items:center;gap:7px;border-top:1px solid rgba(255,255,255,.1)}
+.map-place-row .map-place{flex:1;min-width:0;border-top:0}
+.map-teleport{flex:0 0 auto;border:1px solid rgba(215,183,125,.45);border-radius:3px;background:rgba(215,183,125,.1);color:#e8cb96;padding:7px 8px;font:9px 'DM Mono',monospace;cursor:pointer}
+.map-teleport:hover{background:rgba(215,183,125,.24)}
+.navigation-hud{position:absolute;z-index:5;left:50%;top:78px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:min(620px,calc(100vw - 24px));padding:10px 13px;background:rgba(10,27,29,.92);border:1px solid rgba(73,228,208,.55);border-radius:5px;box-shadow:0 5px 28px #0005;color:#eafffc;font:10px 'DM Mono',monospace;letter-spacing:.7px}
+.navigation-hud strong{color:#49e4d0;white-space:nowrap}
+.navigation-hud span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navigation-hud button{border:1px solid #49e4d077;background:transparent;color:#b9f8ef;padding:5px 7px;border-radius:3px;font:9px 'DM Mono',monospace;cursor:pointer}
+@media(max-width:700px){.navigation-hud{top:70px;font-size:8px;gap:7px;padding:8px}.map-teleport{padding:6px;font-size:8px}}
