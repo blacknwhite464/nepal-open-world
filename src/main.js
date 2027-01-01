@@ -344,7 +344,8 @@ terrainReady.catch(() => null).then(() => loadKathmanduRasterMap(scene)).then(re
     generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
     generatedBuildingGroups.forEach(group => { group.visible = false; });
     proceduralDecorations.visible = false;
-    satelliteMapLoaded = true;\n    updateMapStatus();
+    satelliteMapLoaded = true;
+    updateMapStatus();
     notify('Satellite imagery displayed. Loading mapped Kathmandu roads and buildings...');
   } else {
     // A failed raster request must never hide the playable Kathmandu fallback.
@@ -370,7 +371,8 @@ const mapLoadingFailsafe = setTimeout(() => {
     document.querySelector('#loading .loading-sub').textContent = 'Map servers are slow. You can start exploring while we retry in the background.';
     overlay.classList.add('done');
     setTimeout(() => overlay.remove(), 700);
-    document.documentElement.dataset.mapConnecting = 'true';\n    updateMapStatus();
+    document.documentElement.dataset.mapConnecting = 'true';
+    updateMapStatus();
   }
 }, 32000);
 terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
