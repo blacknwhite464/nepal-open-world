@@ -702,7 +702,6 @@ export async function loadKathmanduOSM(scene) {
       }
       batch.vertexCount += positionArray.length / 3;
       geometry.dispose();
-      const xs = points.map(p => p.x), zs = points.map(p => p.z);
       collisionBounds.push({
         x: (Math.min(...xs) + Math.max(...xs)) / 2,
         z: (Math.min(...zs) + Math.max(...zs)) / 2,
