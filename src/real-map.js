@@ -410,16 +410,10 @@ export async function loadKathmanduOSM(scene) {
       geometry.rotateX(-Math.PI / 2);
       const baseY = points.reduce((sum, point) => sum + getKathmanduElevationAtWorld(point.x, point.z), 0) / points.length;
       geometry.translate(0, baseY + 0.10, 0);
-      const taggedBuildingColour = String(tags['building:colour'] || tags.colour || '').toLowerCase();
       const materialIndex = /apartments|commercial|office|hotel|hospital|university|school/.test(buildingType) ? 2 :
         /industrial|warehouse/.test(buildingType) ? 3 :
         /religious|temple|church|monastery/.test(buildingType) ? 4 :
         /retail|kiosk/.test(buildingType) ? 1 : (buildingCount % 6);
-      if (taggedBuildingColour) {
-        const parsedColour = new THREE.Color();
-        try { parsedColour.set(taggedBuildingColour); } catch { /* Ignore invalid OSM colour tags. */ }
-        if (Number.isFinite(parsedColour.r)) buildingMaterials[materialIndex].color.copy(parsedColour);
-      }
       const batch = buildingBatches[materialIndex];
       // Add facade windows along every mapped wall, using real footprint edges and tagged floor count.
       const windowRows = Math.max(1, Math.min(14, Math.floor(height / 3.05)));
