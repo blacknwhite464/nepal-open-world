@@ -62,8 +62,8 @@ export function loadKathmanduRasterMap(scene) {
   };
   // Broad lower-resolution imagery covers the whole playable valley. A sharper
   // zoom-16 layer covers central Kathmandu for street-level riding.
-  addLayer(14, 3, 0.21, 'VALLEY_SATELLITE');
-  addLayer(16, 3, 0.24, 'CENTRAL_KATHMANDU_SATELLITE');
+  addLayer(14, 3, -0.42, 'VALLEY_SATELLITE');
+  addLayer(16, 3, -0.38, 'CENTRAL_KATHMANDU_SATELLITE');
   scene.add(group);
   return Promise.all(jobs).then(results => ({
     group, loadedTiles: results.filter(Boolean).length, totalTiles: results.length
@@ -196,7 +196,7 @@ const OVERPASS = [
 ];
 function tileQuery(bbox) {
   return `[out:json][timeout:75];(
-    way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian)$"](${bbox});
+    way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|service|pedestrian|footway|path|steps|cycleway|track|busway)$"](${bbox});
     way["building"](${bbox});
     way["waterway"~"^(river|stream|canal|drain)$"](${bbox});
     way["natural"~"^(water|wood)$"](${bbox});
@@ -227,7 +227,7 @@ function roadWidth(highway, tags = {}) {
   if (Number.isFinite(taggedWidth) && taggedWidth >= 2 && taggedWidth <= 40) return taggedWidth;
   const lanes = Number.parseFloat(tags.lanes);
   if (Number.isFinite(lanes) && lanes >= 1 && lanes <= 8) return Math.max(3.2, Math.min(24, lanes * 3.1 + 1.2));
-  return ({ motorway: 13, trunk: 11, primary: 10, secondary: 8, tertiary: 7, unclassified: 6, residential: 5.5, living_street: 4.5, service: 3.5, pedestrian: 3.2 })[highway] || 5;
+  return ({ motorway: 13, motorway_link: 9, trunk: 11, trunk_link: 8, primary: 10, primary_link: 7.5, secondary: 8, secondary_link: 6.5, tertiary: 7, tertiary_link: 5.8, unclassified: 6, residential: 5.5, living_street: 4.5, service: 3.5, pedestrian: 3.2, footway: 1.8, path: 1.7, steps: 1.8, cycleway: 2.2, track: 2.8, busway: 6 })[highway] || 5;
 }
 function segment(group, a, b, width, material, y = null) {
   const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
@@ -326,8 +326,8 @@ export async function loadKathmanduOSM(scene) {
   const buildings = new THREE.Group(); buildings.name = 'REAL_OPENSTREETMAP_BUILDING_FOOTPRINTS';
   const greenSpaces = new THREE.Group(); greenSpaces.name = 'REAL_OPENSTREETMAP_GREEN_SPACES';
   const waterways = new THREE.Group(); waterways.name = 'REAL_OPENSTREETMAP_WATERWAYS';
-  const asphalt = new THREE.MeshStandardMaterial({ color: 0x222a2d, roughness: 0.98, transparent: true, opacity: 0.24, depthWrite: false });
-  const footpath = new THREE.MeshStandardMaterial({ color: 0x77766e, roughness: 1, transparent: true, opacity: 0.18, depthWrite: false });
+  const asphalt = new THREE.MeshStandardMaterial({ color: 0x303538, roughness: 0.98 });
+  const footpath = new THREE.MeshStandardMaterial({ color: 0x8c877b, roughness: 1 });
   const buildingMaterials = [
     new THREE.MeshStandardMaterial({ color: 0xc8b9a5, roughness: 0.94 }),
     new THREE.MeshStandardMaterial({ color: 0xb69b83, roughness: 0.94 }),
@@ -376,7 +376,7 @@ export async function loadKathmanduOSM(scene) {
         else from.edges.push({ to: to.id, distance });
         if (!oneWay) to.edges.push({ to: from.id, distance });
       }
-      const material = tags.highway === 'pedestrian' ? footpath : asphalt;
+      const material = ['pedestrian','footway','path','steps','cycleway'].includes(tags.highway) ? footpath : asphalt;
       for (let i = 1; i < points.length; i++) { segment(roads, points[i - 1], points[i], roadWidth(tags.highway, tags), material); roadCount++; }
       for (const p of points) {
         const distance = Math.hypot(p.x, p.z);
@@ -393,7 +393,7 @@ export async function loadKathmanduOSM(scene) {
       const mesh = polygonMesh(points, isWater ? waterMaterial : isWood ? woodlandMaterial : parkMaterial, isWater ? 0.012 : 0.004);
       if (mesh) { (isWater ? waterways : greenSpaces).add(mesh); if (!isWater) greenCount++; }
     }
-    if (tags.building && points.length >= 4 && buildingCount < 6500) {
+    if (tags.building && points.length >= 4 && buildingCount < 9000) {
       const ring = points.map(p => [p.x, -p.z]);
       if (Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) > 0.1) ring.push(ring[0]);
       const shape = new THREE.Shape();
@@ -410,10 +410,16 @@ export async function loadKathmanduOSM(scene) {
       geometry.rotateX(-Math.PI / 2);
       const baseY = points.reduce((sum, point) => sum + getKathmanduElevationAtWorld(point.x, point.z), 0) / points.length;
       geometry.translate(0, baseY + 0.10, 0);
+      const taggedBuildingColour = String(tags['building:colour'] || tags.colour || '').toLowerCase();
       const materialIndex = /apartments|commercial|office|hotel|hospital|university|school/.test(buildingType) ? 2 :
         /industrial|warehouse/.test(buildingType) ? 3 :
         /religious|temple|church|monastery/.test(buildingType) ? 4 :
         /retail|kiosk/.test(buildingType) ? 1 : (buildingCount % 6);
+      if (taggedBuildingColour) {
+        const parsedColour = new THREE.Color();
+        try { parsedColour.set(taggedBuildingColour); } catch { /* Ignore invalid OSM colour tags. */ }
+        if (Number.isFinite(parsedColour.r)) buildingMaterials[materialIndex].color.copy(parsedColour);
+      }
       const batch = buildingBatches[materialIndex];
       // Add facade windows along every mapped wall, using real footprint edges and tagged floor count.
       const windowRows = Math.max(1, Math.min(14, Math.floor(height / 3.05)));
