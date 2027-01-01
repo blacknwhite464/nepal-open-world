@@ -328,14 +328,20 @@ export async function loadKathmanduOSM(scene) {
   const waterways = new THREE.Group(); waterways.name = 'REAL_OPENSTREETMAP_WATERWAYS';
   const asphalt = new THREE.MeshStandardMaterial({ color: 0x303538, roughness: 0.98 });
   const footpath = new THREE.MeshStandardMaterial({ color: 0x8c877b, roughness: 1 });
-  const buildingMaterials = [
-    new THREE.MeshStandardMaterial({ color: 0xc8b9a5, roughness: 0.94 }),
-    new THREE.MeshStandardMaterial({ color: 0xb69b83, roughness: 0.94 }),
-    new THREE.MeshStandardMaterial({ color: 0xd2c9b9, roughness: 0.94 }),
-    new THREE.MeshStandardMaterial({ color: 0x9faaa9, roughness: 0.92 }),
-    new THREE.MeshStandardMaterial({ color: 0xb7a18f, roughness: 0.96 }),
-    new THREE.MeshStandardMaterial({ color: 0x8e7969, roughness: 0.96 })
-  ];
+  const buildingPalette = [0xc8b9a5, 0xb69b83, 0xd2c9b9, 0x9faaa9, 0xb7a18f, 0x8e7969];
+  const buildingMaterials = new Map();
+  const buildingMaterialFor = (tags, index) => {
+    const raw = String(tags['building:colour'] || tags.colour || '').trim().toLowerCase();
+    const named = { white: 0xe8e4da, beige: 0xc8b99e, cream: 0xd8c8a8, red: 0x9f493b, brown: 0x795744, brick: 0x995443, grey: 0x92918c, gray: 0x92918c, blue: 0x718d9d, green: 0x788a70, yellow: 0xc6ad70, pink: 0xb98f91, black: 0x343638 };
+    const hex = raw.match(/^#?([0-9a-f]{6})$/i);
+    const color = hex ? Number.parseInt(hex[1], 16) : (named[raw] ?? buildingPalette[index % buildingPalette.length]);
+    const key = String(color);
+    if (!buildingMaterials.has(key)) {
+      if (buildingMaterials.size >= 32) return [...buildingMaterials.values()][index % buildingMaterials.size];
+      buildingMaterials.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.94 }));
+    }
+    return buildingMaterials.get(key);
+  };
   const windowMaterial = new THREE.MeshStandardMaterial({ color: 0x263e4c, roughness: 0.28, metalness: 0.32, emissive: 0x101d27, emissiveIntensity: 0.16 });
   const tankMaterial = new THREE.MeshStandardMaterial({ color: 0x66747a, roughness: 0.72, metalness: 0.12 });
   const windowMatrices = [];
@@ -347,7 +353,7 @@ export async function loadKathmanduOSM(scene) {
   const waterMaterial = new THREE.MeshStandardMaterial({ color: 0x397f9b, roughness: 0.35, metalness: 0.08, side: THREE.DoubleSide });
   const collisionBounds = [];
   // Batch real building geometry by material to keep dense Kathmandu blocks performant.
-  const buildingBatches = buildingMaterials.map(() => ({ positions: [], normals: [], indices: [], vertexCount: 0 }));
+  const buildingBatches = new Map();
   const roadPaths = [];
   const roadGraph = new Map();
   let roadCount = 0, buildingCount = 0, greenCount = 0, waterwayCount = 0, spawn = null, nearest = Infinity;
@@ -405,7 +411,9 @@ export async function loadKathmanduOSM(scene) {
         /apartments|commercial|office|hotel|hospital|university|school/.test(buildingType) ? 4 :
         /industrial|warehouse|retail/.test(buildingType) ? 2 : 2
       )));
-      const height = Math.max(3.2, Math.min(55, Number.parseFloat(tags.height) || levels * 3.05));
+      const explicitHeight = Number.parseFloat(String(tags.height || '').replace(/m$/i, ''));
+      const roofHeight = Math.max(0, Math.min(8, Number.parseFloat(String(tags['roof:height'] || '').replace(/m$/i, '')) || 0));
+      const height = Math.max(3.2, Math.min(55, (Number.isFinite(explicitHeight) && explicitHeight > 0 ? explicitHeight : levels * 3.05) + roofHeight));
       const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
       geometry.rotateX(-Math.PI / 2);
       const baseY = points.reduce((sum, point) => sum + getKathmanduElevationAtWorld(point.x, point.z), 0) / points.length;
@@ -414,7 +422,9 @@ export async function loadKathmanduOSM(scene) {
         /industrial|warehouse/.test(buildingType) ? 3 :
         /religious|temple|church|monastery/.test(buildingType) ? 4 :
         /retail|kiosk/.test(buildingType) ? 1 : (buildingCount % 6);
-      const batch = buildingBatches[materialIndex];
+      const wallMaterial = buildingMaterialFor(tags, materialIndex);
+      if (!buildingBatches.has(wallMaterial)) buildingBatches.set(wallMaterial, { positions: [], normals: [], indices: [], vertexCount: 0 });
+      const batch = buildingBatches.get(wallMaterial);
       // Add facade windows along every mapped wall, using real footprint edges and tagged floor count.
       const windowRows = Math.max(1, Math.min(14, Math.floor(height / 3.05)));
       for (let edge = 0; edge < points.length; edge++) {
@@ -490,17 +500,17 @@ export async function loadKathmanduOSM(scene) {
     tanks.name = 'KATHMANDU_ROOFTOP_WATER_TANKS';
     buildings.add(tanks);
   }
-  for (let i = 0; i < buildingBatches.length; i++) {
-    const batch = buildingBatches[i];
+  let buildingBatchIndex = 0;
+  for (const [material, batch] of buildingBatches) {
     if (!batch.vertexCount) continue;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(batch.positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(batch.normals, 3));
     geometry.setIndex(batch.indices);
     geometry.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geometry, buildingMaterials[i]);
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
-    mesh.name = 'BATCHED_REAL_KATHMANDU_BUILDINGS_' + i;
+    mesh.name = 'BATCHED_REAL_KATHMANDU_BUILDINGS_' + buildingBatchIndex++;
     buildings.add(mesh);
   }
   finishSegmentBatches(roads);
