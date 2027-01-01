@@ -891,8 +891,36 @@ function updateAmbientLife(dt) {
     const len = Math.max(.001, route.cumulative[j] - route.cumulative[j - 1]);
     const t = THREE.MathUtils.clamp((item.distance - route.cumulative[j - 1]) / len, 0, 1);
     const dx = b.x - a.x, dz = b.z - a.z, inv = 1 / Math.max(.001, Math.hypot(dx, dz));
-    const x = THREE.MathUtils.lerp(a.x, b.x, t) + (-dz * inv) * item.side * (item.group.userData.legs ? 3.8 : 5.2);
-    const z = THREE.MathUtils.lerp(a.z, b.z, t) + (dx * inv) * item.side * (item.group.userData.legs ? 3.8 : 5.2);
+    const centerX = THREE.MathUtils.lerp(a.x, b.x, t);
+    const centerZ = THREE.MathUtils.lerp(a.z, b.z, t);
+    const isPedestrian = Boolean(item.group.userData.legs);
+    let sidewalkSide = item.side;
+    // At mapped 3+ way junctions, pedestrians cross to the opposite footpath.
+    if (isPedestrian && realRoadGraph.length) {
+      let nearest = null, nearestDistance = 8;
+      for (const node of realRoadGraph) {
+        if ((node.edges?.length || 0) < 3) continue;
+        const d = Math.hypot(node.x - centerX, node.z - centerZ);
+        if (d < nearestDistance) { nearest = node; nearestDistance = d; }
+      }
+      if (nearest && (!item.lastCrossingNode || item.lastCrossingNode !== nearest.id) && !item.crossing) {
+        item.crossing = { progress: 0, from: item.side, to: -item.side, nodeId: nearest.id };
+      }
+      if (item.crossing) {
+        item.crossing.progress = Math.min(1, item.crossing.progress + dt * .42);
+        const p = item.crossing.progress;
+        const smooth = p * p * (3 - 2 * p);
+        sidewalkSide = THREE.MathUtils.lerp(item.crossing.from, item.crossing.to, smooth);
+        if (p >= 1) {
+          item.side = item.crossing.to;
+          item.lastCrossingNode = item.crossing.nodeId;
+          item.crossing = null;
+        }
+      }
+    }
+    const footpathOffset = isPedestrian ? 3.8 : 5.2;
+    const x = centerX + (-dz * inv) * sidewalkSide * footpathOffset;
+    const z = centerZ + (dx * inv) * sidewalkSide * footpathOffset;
     item.group.position.set(x, getKathmanduElevationAtWorld(x, z), z);
     item.group.rotation.y = Math.atan2(dx, dz);
     if (item.group.userData.legs) {
