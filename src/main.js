@@ -39,6 +39,21 @@ const materials = {
   tree: mat(0x47704c), gold: mat(0xc59a52), blue: mat(0x496c7d)
 };
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 22000), materials.ground);
+
+// One map-status controller prevents terrain, satellite and OSM requests from
+// overwriting each other's status as their asynchronous requests finish.
+let satelliteMapLoaded = false;
+let realMapLoaded = false;
+function updateMapStatus() {
+  const status = document.querySelector('.top-status');
+  if (!status) return;
+  let label = 'KATHMANDU MAP FALLBACK';
+  if (satelliteMapLoaded && realMapLoaded) label = 'SATELLITE + REAL OSM MAP';
+  else if (realMapLoaded) label = 'REAL OSM MAP';
+  else if (satelliteMapLoaded) label = 'SATELLITE MAP';
+  else if (document.documentElement.dataset.mapConnecting === 'true') label = 'MAP CONNECTING / KATHMANDU';
+  status.innerHTML = '<span class="live-dot"></span> ' + label;
+}
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShadow = true; scene.add(ground);
 
 // Replace the flat world floor with real elevation from the open Terrarium DEM.
@@ -331,16 +346,16 @@ terrainReady.catch(() => null).then(() => loadKathmanduRasterMap(scene)).then(re
     generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
     generatedBuildingGroups.forEach(group => { group.visible = false; });
     proceduralDecorations.visible = false;
-    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> SATELLITE MAP ' + result.loadedTiles + '/' + result.totalTiles + ' <span class="divider">/</span> KATHMANDU';
+    satelliteMapLoaded = true;\n    updateMapStatus();
     notify('Satellite imagery displayed. Loading mapped Kathmandu roads and buildings...');
   } else {
     // A failed raster request must never hide the playable Kathmandu fallback.
-    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> KATHMANDU MAP FALLBACK';
+    updateMapStatus();
     notify('Map tiles unavailable. Local Kathmandu world remains playable.');
   }
 }).catch(error => {
   console.error('Raster map loading failed:', error);
-  document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> KATHMANDU MAP FALLBACK';
+  updateMapStatus();
 });
 
 // Replace the placeholder street grid with real OpenStreetMap roads and building footprints.
@@ -358,7 +373,7 @@ const mapLoadingFailsafe = setTimeout(() => {
     document.querySelector('#loading .loading-sub').textContent = 'Map servers are slow. You can start exploring while we retry in the background.';
     overlay.classList.add('done');
     setTimeout(() => overlay.remove(), 700);
-    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> MAP CONNECTING <span class="divider">/</span> KATHMANDU';
+    document.documentElement.dataset.mapConnecting = 'true';\n    updateMapStatus();
   }
 }, 32000);
 terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
@@ -386,7 +401,7 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
   clearTimeout(mapLoadingFailsafe);
   document.querySelector('#loading')?.classList.add('done');
   setTimeout(() => document.querySelector('#loading')?.remove(), 500);
-  document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> REAL OSM MAP <span class="divider">/</span> KATHMANDU';
+  updateMapStatus();
   notify('Real OSM map loaded · ' + map.loadedTiles + ' map sector(s) · ' + map.roadCount.toLocaleString() + ' road segments · ' + map.buildingCount.toLocaleString() + ' buildings' + (map.failedTiles ? ' · ' + map.failedTiles + ' sectors unavailable' : '') + '.');
 }).catch(error => {
   console.error('OpenStreetMap load failed:', error);
