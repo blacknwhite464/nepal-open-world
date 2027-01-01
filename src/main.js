@@ -361,7 +361,7 @@ const landmarks = [
   { name: 'THAMEL', lat: 27.7150, lon: 85.3120, radius: 40, kind: 'pagoda' },
   { name: 'GARDEN OF DREAMS', lat: 27.7125, lon: 85.3150, radius: 35, kind: 'pagoda' },
   { name: 'RANI POKHARI', lat: 27.7078, lon: 85.3152, radius: 35, kind: 'pagoda' },
-  { name: 'DHARAHARA', lat: 27.าท7041, lon: 85.3127, radius: 35, kind: 'pagoda' },
+  { name: 'DHARAHARA', lat: 27.7041, lon: 85.3127, radius: 35, kind: 'pagoda' },
   { name: 'NARAYANHITI PALACE MUSEUM', lat: 27.7140, lon: 85.3170, radius: 40, kind: 'pagoda' },
   { name: 'BASANTAPUR HANUMAN DHOKA', lat: 27.7049, lon: 85.3074, radius: 35, kind: 'pagoda' },
   { name: 'KUMARI GHAR', lat: 27.7046, lon: 85.3080, radius: 30, kind: 'pagoda' },
