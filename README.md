@@ -1,27 +1,32 @@
 # NEPAL OPEN WORLD
 
-An original browser-first 3D exploration game inspired by Nepal. This repository starts with a procedural Kathmandu Valley prototype; it is not a copy of another game's code or assets.
+An original, browser-first 3D motorcycle exploration game built with Three.js. The goal is to create a playable, geographically grounded Kathmandu Valley first, then expand the same world pipeline to other Nepali cities. The project uses independently sourced map data and original game code/assets; it does not copy Yatra Kathmandu's code or proprietary assets.
 
-## Current alpha
-- Three.js 3D scene with a stylized Kathmandu-inspired street grid, Newari-inspired buildings, chowk, pagoda landmark, trees and distant hills.
-- Drivable original motorcycle with acceleration, steering, braking and a follow camera.
-- Switch between riding and walking with **E**.
-- Keyboard and touch controls.
-- Expanded valley landmarks: Kathmandu Durbar Square, Swayambhunath, Boudhanath, Pashupatinath and a Patan-inspired palace courtyard.
-- Ambient moving traffic, a three-stop landmark discovery objective, and location-aware HUD.
-- Time-of-day progression and a landmark guide.
+## Current playable foundation
+
+- Three.js scene, third-person motorcycle, rider model, steering, acceleration, braking, walking mode and keyboard/touch controls.
+- Real-world Kathmandu Valley road and building footprints requested from OpenStreetMap Overpass.
+- Building massing generated from mapped footprints, with Google Open Buildings height estimates matched to OSM way IDs where available.
+- Esri World Imagery satellite basemap tiles.
+- AWS Terrain Tiles (Terrarium DEM) elevation surface, with a flat playable fallback if terrain data is unavailable.
+- Mapped waterways, green spaces, road graph/navigation, landmarks, ambient traffic and discovery HUD.
+
+This is an evolving alpha, not yet a photorealistic Google Earth/Yatra-equivalent reconstruction. Satellite imagery is a textured basemap, not photogrammetric 3D. Building footprints and height estimates do not provide full facade detail, and traffic/pedestrians are game simulations rather than live traffic.
 
 ## Run locally
+
 Requires Node.js 20.19+ or 22.12+.
 
 ```bash
 npm install
+node scripts/fetch-terrain.mjs
 npm run dev
 ```
 
 Open the local URL printed by Vite.
 
 ## Controls
+
 - **W / ↑** accelerate or walk forward
 - **S / ↓** reverse or walk backward
 - **A / ←**, **D / →** steer or turn
@@ -32,29 +37,29 @@ Open the local URL printed by Vite.
 - Mobile: on-screen directional and action controls
 
 ## Build
+
 ```bash
 npm run build
 npm run preview
 ```
 
-The production site is generated in `dist/` and can be deployed to any static host.
+The production site is generated in `dist/`. The GitHub Pages workflow downloads the Kathmandu elevation tiles and building-height data before publishing the site.
 
-## Roadmap
-1. Improve the playable Kathmandu district with hand-authored landmarks and collision-aware streets.
-2. Add traffic AI, pedestrians, sound, missions and save data.
-3. Add selectable vehicles and richer weather.
-4. Expand to Patan, Bhaktapur and Pokhara.
-5. Optimize assets and controls for mobile; add optional multiplayer services after the single-player world is stable.
+## Development roadmap
 
-## Asset and map policy
-The current world is procedurally generated and uses original geometry/materials. Future real-world map data, photographs, sounds and models must be sourced with appropriate licenses and attribution. The current coordinates in the HUD are illustrative game coordinates, not GPS navigation.
+1. **Lock down the Kathmandu map** — reliable central-city coverage, correct coordinate alignment, road/building collision, terrain alignment and repeatable offline build assets.
+2. **Improve real buildings** — validate height coverage, roof forms, facade detail and missing-building coverage without duplicating OSM footprints.
+3. **Improve motorcycle feel** — suspension/lean, road-following, braking, camera tuning, collisions and a higher-detail properly licensed bike asset.
+4. **Living streets** — lane-aware traffic, signals, pedestrian crossings and pedestrian navigation.
+5. **Expand the world** — finish Kathmandu, then add Lalitpur and Bhaktapur, followed by Pokhara and other cities using the same tiled streaming pipeline.
+6. **Performance and release** — LOD, spatial streaming, mobile GPU budgets, save data, sound and quality settings.
 
+## Data, licensing and realism
 
-## Real Kathmandu map (in progress)
-- The game now requests real Kathmandu road centerlines and mapped building footprints from OpenStreetMap's Overpass API for the central valley play area.
-- Real road/building geometry replaces the original procedural street grid when the map data loads.
-- OpenStreetMap contributors must be credited when distributing map-derived data. The map requires an internet connection and may fall back to the prototype scene if the Overpass services are unavailable.
-- The motorcycle is still a temporary original prototype model. A properly licensed, detailed 3D motorcycle asset and realistic riding physics are the next vehicle milestone.
-- The current map extract is a first playable Kathmandu-area region, not yet a complete, continuously streamed Nepal map.
+- Roads, mapped buildings, waterways and land-use features: [OpenStreetMap](https://www.openstreetmap.org/copyright). Preserve OSM attribution and comply with ODbL when distributing derived data.
+- Satellite basemap: Esri World Imagery service; follow its current attribution and use terms.
+- Elevation: [AWS Terrain Tiles / Terrarium](https://registry.opendata.aws/terrain-tiles/).
+- Building height estimates: Google Open Buildings-derived data already prepared for this repository; retain its dataset attribution and terms when redistributing.
+- Original game code and procedural details are authored for this project.
 
-Data source: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+A true photogrammetric city like a high-end Earth visualization requires licensed 3D mesh/3D Tiles coverage and a compatible streaming service. The current free-data pipeline provides real roads, footprints, estimated building heights, terrain and satellite imagery, but cannot honestly claim complete photorealistic 3D buildings.

@@ -58,13 +58,14 @@ ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShado
 
 // Replace the flat world floor with real elevation from the open Terrarium DEM.
 const terrainReady = loadKathmanduTerrain(scene).then(result => {
-  // Keep a visible base plane beneath DEM tiles so a bad/partial terrain tile cannot leave a black void.
-  ground.visible = true;
+  // The DEM is now the ground surface. Keep the flat safety plane hidden so it
+  // cannot cover low terrain or flatten the real valley relief.
+  ground.visible = false;
   updateMapStatus();
   notify('Real Nepal elevation terrain loaded · ' + result.tileCount + ' terrain tiles');
 }).catch(error => {
   console.warn('Real elevation terrain could not load:', error);
-  // Keep the playable ground visible whenever DEM tiles cannot be decoded.
+  // Flat ground is only an emergency fallback when elevation data is unavailable.
   ground.visible = true;
   updateMapStatus();
   notify('Elevation data unavailable. Kathmandu map fallback is active.');
@@ -197,6 +198,15 @@ for (let i = 0; i < 9; i++) {
   const peak = new THREE.Mesh(new THREE.ConeGeometry(22 + Math.random() * 12, 55 + Math.random() * 25, 6), mat(0xc8d2d0));
   peak.position.set(-185 + i * 46, 25, -270 - Math.random() * 25); peak.castShadow = true; proceduralDecorations.add(peak);
 }
+
+// Do not show the old procedural grid, random box houses or decorative fake skyline
+// while real Kathmandu data is loading. If public map services are unavailable,
+// keep the clean terrain/satellite fallback rather than presenting a fake city.
+generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
+generatedBuildingGroups.forEach(group => { group.visible = false; });
+proceduralDecorations.visible = false;
+const proceduralPagoda = scene.getObjectByName('PROCEDURAL_PAGODA');
+if (proceduralPagoda) proceduralPagoda.visible = false;
 
 // Detailed original street motorcycle with frame, engine, suspension and cockpit.
 const bike = new THREE.Group(); scene.add(bike);

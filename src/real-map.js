@@ -233,24 +233,25 @@ function roadWidth(highway, tags = {}) {
   if (Number.isFinite(lanes) && lanes >= 1 && lanes <= 8) return Math.max(3.2, Math.min(24, lanes * 3.1 + 1.2));
   return ({ motorway: 13, motorway_link: 9, trunk: 11, trunk_link: 8, primary: 10, primary_link: 7.5, secondary: 8, secondary_link: 6.5, tertiary: 7, tertiary_link: 5.8, unclassified: 6, residential: 5.5, living_street: 4.5, service: 3.5, pedestrian: 3.2, footway: 1.8, path: 1.7, steps: 1.8, cycleway: 2.2, track: 2.8, busway: 6 })[highway] || 5;
 }
+// Build a thin, terrain-draped road ribbon instead of raised box segments.
 function segment(group, a, b, width, material, y = null) {
   const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
   if (length < 0.5) return;
-  const geometry = new THREE.BoxGeometry(width, 0.13, length + 0.35);
-  const position = new THREE.Vector3((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
-  const quaternion = new THREE.Quaternion();
-  if (y === null) {
-    const heightA = getKathmanduElevationAtWorld(a.x, a.z);
-    const heightB = getKathmanduElevationAtWorld(b.x, b.z);
-    position.y = (heightA + heightB) / 2 + 0.08;
-    const direction = new THREE.Vector3(dx, heightB - heightA, dz).normalize();
-    quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
-  } else {
-    position.y = y;
-    quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz));
-  }
-  const matrix = new THREE.Matrix4().compose(position, quaternion, new THREE.Vector3(1, 1, 1));
-  geometry.applyMatrix4(matrix);
+  const nx = dz / length, nz = -dx / length, half = width / 2;
+  const leftA = { x: a.x + nx * half, z: a.z + nz * half };
+  const rightA = { x: a.x - nx * half, z: a.z - nz * half };
+  const leftB = { x: b.x + nx * half, z: b.z + nz * half };
+  const rightB = { x: b.x - nx * half, z: b.z - nz * half };
+  const surfaceY = point => y === null ? getKathmanduElevationAtWorld(point.x, point.z) + 0.105 : y;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    leftA.x, surfaceY(leftA), leftA.z,
+    rightA.x, surfaceY(rightA), rightA.z,
+    leftB.x, surfaceY(leftB), leftB.z,
+    rightB.x, surfaceY(rightB), rightB.z
+  ], 3));
+  geometry.setIndex([0, 1, 2, 1, 3, 2]);
+  geometry.computeVertexNormals();
   const batches = group.userData.segmentBatches || (group.userData.segmentBatches = new Map());
   if (!batches.has(material)) batches.set(material, []);
   batches.get(material).push(geometry);
