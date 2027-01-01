@@ -326,7 +326,7 @@ for (const side of [-1,1]) {
 bike.position.set(0, 0, 36);
 
 // Show real OpenStreetMap street-map tiles immediately; vector building/road geometry follows when available.
-loadKathmanduRasterMap(scene).then(result => {
+terrainReady.catch(() => null).then(() => loadKathmanduRasterMap(scene)).then(result => {
   if (result.loadedTiles > 0) {
     generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
     generatedBuildingGroups.forEach(group => { group.visible = false; });
