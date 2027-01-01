@@ -304,12 +304,16 @@ export async function loadKathmanduOSM(scene) {
   const collisionBounds = [];
   // Batch real building geometry by material to keep dense Kathmandu blocks performant.
   const buildingBatches = buildingMaterials.map(() => ({ positions: [], normals: [], indices: [], vertexCount: 0 }));
+  const roadPaths = [];
   let roadCount = 0, buildingCount = 0, greenCount = 0, waterwayCount = 0, spawn = null, nearest = Infinity;
 
   for (const way of ways) {
     const points = (way.nodes || []).map(id => nodes.get(id)).filter(Boolean);
     const tags = way.tags || {};
     if (tags.highway && points.length > 1) {
+      if (['primary','secondary','tertiary','residential','unclassified','living_street'].includes(tags.highway) && points.length > 3) {
+        roadPaths.push(points.map(point => ({ x: point.x, z: point.z })));
+      }
       const material = tags.highway === 'pedestrian' ? footpath : asphalt;
       for (let i = 1; i < points.length; i++) { segment(roads, points[i - 1], points[i], roadWidth(tags.highway), material); roadCount++; }
       for (const p of points) {
@@ -377,5 +381,5 @@ export async function loadKathmanduOSM(scene) {
   }
   if (!roadCount) throw new Error('OpenStreetMap returned no road geometry');
   scene.add(greenSpaces, waterways, roads, buildings);
-  return { roads, buildings, greenSpaces, waterways, collisionBounds, roadCount, buildingCount, greenCount, waterwayCount, loadedTiles: tileResults.length, failedTiles: tileErrors.length, spawn: spawn || { x: 0, z: 0 } };
+  return { roads, buildings, greenSpaces, waterways, collisionBounds, roadPaths, roadCount, buildingCount, greenCount, waterwayCount, loadedTiles: tileResults.length, failedTiles: tileErrors.length, spawn: spawn || { x: 0, z: 0 } };
 }
