@@ -32,6 +32,10 @@ jobs:
         run: node scripts/fetch-terrain.mjs
       - name: Build Vite app
         run: npm run build
+      - name: Copy Kathmandu building-height database
+        run: |
+          mkdir -p dist/data
+          cp data/kathmandu_google_height_by_osm_id.json dist/data/
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
