@@ -305,6 +305,7 @@ export async function loadKathmanduOSM(scene) {
   // Batch real building geometry by material to keep dense Kathmandu blocks performant.
   const buildingBatches = buildingMaterials.map(() => ({ positions: [], normals: [], indices: [], vertexCount: 0 }));
   const roadPaths = [];
+  const roadGraph = new Map();
   let roadCount = 0, buildingCount = 0, greenCount = 0, waterwayCount = 0, spawn = null, nearest = Infinity;
 
   for (const way of ways) {
@@ -313,6 +314,25 @@ export async function loadKathmanduOSM(scene) {
     if (tags.highway && points.length > 1) {
       if (['primary','secondary','tertiary','residential','unclassified','living_street'].includes(tags.highway) && points.length > 3) {
         roadPaths.push(points.map(point => ({ x: point.x, z: point.z })));
+      }
+      const roadNodeIds = (way.nodes || []).filter(id => nodes.has(id));
+      for (const id of roadNodeIds) {
+        if (!roadGraph.has(id)) {
+          const point = nodes.get(id);
+          roadGraph.set(id, { id, x: point.x, z: point.z, edges: [] });
+        }
+      }
+      const oneWay = tags.oneway === 'yes' || tags.oneway === '1' || tags.oneway === 'true' || (tags.oneway !== '-1' && ['motorway','motorway_link','trunk_link'].includes(tags.highway));
+      for (let i = 1; i < roadNodeIds.length; i++) {
+        const from = roadGraph.get(roadNodeIds[i - 1]), to = roadGraph.get(roadNodeIds[i]);
+        const distance = Math.hypot(to.x - from.x, to.z - from.z);
+        if (distance < 0.2) continue;
+        if (tags.oneway === '-1') to.edges.push({ to: from.id, distance });
+        else from.edges.push({ to: to.id, distance });
+        if (!oneWay) {
+          if (tags.oneway !== '-1') to.edges.push({ to: from.id, distance });
+          else from.edges.push({ to: to.id, distance });
+        }
       }
       const material = tags.highway === 'pedestrian' ? footpath : asphalt;
       for (let i = 1; i < points.length; i++) { segment(roads, points[i - 1], points[i], roadWidth(tags.highway), material); roadCount++; }
@@ -381,5 +401,5 @@ export async function loadKathmanduOSM(scene) {
   }
   if (!roadCount) throw new Error('OpenStreetMap returned no road geometry');
   scene.add(greenSpaces, waterways, roads, buildings);
-  return { roads, buildings, greenSpaces, waterways, collisionBounds, roadPaths, roadCount, buildingCount, greenCount, waterwayCount, loadedTiles: tileResults.length, failedTiles: tileErrors.length, spawn: spawn || { x: 0, z: 0 } };
+  return { roads, buildings, greenSpaces, waterways, collisionBounds, roadPaths, roadGraph: [...roadGraph.values()], roadCount, buildingCount, greenCount, waterwayCount, loadedTiles: tileResults.length, failedTiles: tileErrors.length, spawn: spawn || { x: 0, z: 0 } };
 }
