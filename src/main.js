@@ -210,7 +210,50 @@ for(const x of [-.51,.51]) {
  const mirror=new THREE.Mesh(new THREE.SphereGeometry(.105,12,8),blackPaint); mirror.scale.set(1,.7,.22); mirror.position.set(x*.72,.48,.22); steering.add(mirror);
  const indicator=new THREE.Mesh(new THREE.SphereGeometry(.09,12,8),lamp); indicator.position.set(x*.72,-.05,-.13); steering.add(indicator);
 }
-const headlight=new THREE.Mesh(new THREE.SphereGeometry(.22,18,12),lamp); headlight.scale.set(1,.8,.5); headlight.position.set(0,-.02,-.27); steering.add(headlight);
+const headlightMat = new THREE.MeshStandardMaterial({ color: 0xffedbd, emissive: 0xffc85c, emissiveIntensity: 1.5 });
+const headlight=new THREE.Mesh(new THREE.SphereGeometry(.22,18,12),headlightMat); headlight.scale.set(1,.8,.5); headlight.position.set(0,-.02,-.27); steering.add(headlight);
+const headlightTarget = new THREE.Object3D(); headlightTarget.position.set(0,-.05,-32); bikeFrame.add(headlightTarget);
+const headlightBeam = new THREE.SpotLight(0xffe6ae, 0, 105, Math.PI / 7, .48, 1.25);
+headlightBeam.position.set(0,1.35,-1.35); headlightBeam.target = headlightTarget; headlightBeam.castShadow = false; bikeFrame.add(headlightBeam);
+const headlightFill = new THREE.PointLight(0xffd99a, 0, 24, 2);
+headlightFill.position.set(0,1.28,-1.45); bikeFrame.add(headlightFill);
+let headlightOn = false;
+function toggleHeadlight() {
+  headlightOn = !headlightOn;
+  headlightBeam.intensity = headlightOn ? 145 : 0;
+  headlightFill.intensity = headlightOn ? 3.2 : 0;
+  headlightMat.emissiveIntensity = headlightOn ? 3.2 : .25;
+  notify(headlightOn ? 'Headlight ON.' : 'Headlight OFF.');
+}
+let hornContext = null, hornOscillators = [];
+function startHorn() {
+  if (hornOscillators.length) return;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    hornContext ||= new AudioContextClass();
+    if (hornContext.state === 'suspended') hornContext.resume();
+    hornOscillators = [440, 554].map((frequency, index) => {
+      const oscillator = hornContext.createOscillator();
+      const gain = hornContext.createGain();
+      oscillator.type = 'sawtooth'; oscillator.frequency.value = frequency;
+      gain.gain.value = .0001;
+      oscillator.connect(gain); gain.connect(hornContext.destination);
+      gain.gain.setTargetAtTime(.055, hornContext.currentTime + index * .015, .025);
+      oscillator.start();
+      return { oscillator, gain };
+    });
+  } catch (error) { console.warn('Horn audio unavailable:', error); }
+}
+function stopHorn() {
+  if (!hornContext || !hornOscillators.length) return;
+  const now = hornContext.currentTime;
+  for (const item of hornOscillators) {
+    item.gain.gain.setTargetAtTime(.0001, now, .035);
+    item.oscillator.stop(now + .16);
+  }
+  hornOscillators = [];
+}
 const fender=new THREE.Mesh(new THREE.TorusGeometry(.48,.075,8,24,Math.PI),red); fender.rotation.y=Math.PI/2; fender.position.set(0,.58,-1.1); bikeFrame.add(fender);
 const tailLamp=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.12),lamp); tailLamp.position.set(0,1.48,1.23); bikeFrame.add(tailLamp);
 
@@ -345,9 +388,12 @@ addEventListener('keydown', e => {
   if (k === 'm' && !e.repeat) document.querySelector('#map-panel').classList.toggle('open');
   if (k === 'f' && !e.repeat) tryDiscover();
   if (k === 'c' && !e.repeat) toggleCamera();
+  if (k === 'l' && !e.repeat) toggleHeadlight();
+  if (k === 'h' && !e.repeat) startHorn();
   if (k === 'escape') document.querySelector('#map-panel').classList.remove('open');
 });
-addEventListener('keyup', e => setKey(e.key.toLowerCase(), false));
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); setKey(k, false); if (k === 'h') stopHorn(); });
+addEventListener('blur', () => { setKey('h', false); stopHorn(); });
 document.querySelector('#close-map').addEventListener('click', () => document.querySelector('#map-panel').classList.remove('open'));
 for (const btn of document.querySelectorAll('[data-key]')) {
   const k = btn.dataset.key;
@@ -358,6 +404,10 @@ document.querySelector('#mobile-brake').addEventListener('pointerdown', () => se
 document.querySelector('#mobile-brake').addEventListener('pointerup', () => setKey(' ', false));
 document.querySelector('#mobile-toggle').addEventListener('click', toggleMode);
 document.querySelector('#mobile-camera')?.addEventListener('click', toggleCamera);
+document.querySelector('#mobile-light')?.addEventListener('click', toggleHeadlight);
+const mobileHorn = document.querySelector('#mobile-horn');
+mobileHorn?.addEventListener('pointerdown', e => { e.preventDefault(); startHorn(); });
+for (const eventName of ['pointerup','pointercancel','lostpointercapture']) mobileHorn?.addEventListener(eventName, stopHorn);
 
 
 // Landmark discovery and ambient traffic systems.
