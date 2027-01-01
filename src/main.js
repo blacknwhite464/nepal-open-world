@@ -443,11 +443,37 @@ function nearestRoadNode(x, z) {
 function findRoadRoute(start, goal) {
   const nodes = new Map(realRoadGraph.map(node => [node.id, node]));
   const distance = new Map([[start.id, 0]]), previous = new Map();
-  const open = [{ id: start.id, score: Math.hypot(start.x - goal.x, start.z - goal.z) }];
+  const heap = [];
+  const push = item => {
+    heap.push(item);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heap[p].score <= item.score) break;
+      heap[i] = heap[p]; i = p;
+    }
+    heap[i] = item;
+  };
+  const pop = () => {
+    const first = heap[0], last = heap.pop();
+    if (heap.length) {
+      let i = 0;
+      while (true) {
+        let child = i * 2 + 1;
+        if (child >= heap.length) break;
+        if (child + 1 < heap.length && heap[child + 1].score < heap[child].score) child++;
+        if (heap[child].score >= last.score) break;
+        heap[i] = heap[child]; i = child;
+      }
+      heap[i] = last;
+    }
+    return first;
+  };
+  push({ id: start.id, score: Math.hypot(start.x - goal.x, start.z - goal.z) });
   const closed = new Set();
-  while (open.length) {
-    open.sort((a, b) => a.score - b.score);
-    const current = open.shift();
+  let visits = 0;
+  while (heap.length && visits++ < 120000) {
+    const current = pop();
     if (closed.has(current.id)) continue;
     if (current.id === goal.id) {
       const path = [current.id];
@@ -463,7 +489,7 @@ function findRoadRoute(start, goal) {
       const candidate = distance.get(current.id) + edge.distance;
       if (candidate >= (distance.get(edge.to) ?? Infinity)) continue;
       distance.set(edge.to, candidate); previous.set(edge.to, current.id);
-      open.push({ id: edge.to, score: candidate + Math.hypot(next.x - goal.x, next.z - goal.z) });
+      push({ id: edge.to, score: candidate + Math.hypot(next.x - goal.x, next.z - goal.z) });
     }
   }
   return null;
