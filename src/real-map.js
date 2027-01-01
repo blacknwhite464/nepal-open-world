@@ -321,6 +321,57 @@ export async function loadKathmanduOSM(scene) {
       if (element.type === 'way') waysById.set(element.id, element);
     }
   }
+  // Optional Google Open Buildings import. The GeoJSON is generated from
+  // Google's public Open Buildings footprint + 2.5D height datasets and is
+  // kept as a separate static asset so gameplay never depends on Earth Engine.
+  let googleBuildingCount = 0;
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}data/google-open-buildings-kathmandu.geojson`, {
+      signal: AbortSignal.timeout(9000)
+    });
+    if (response.ok) {
+      const collection = await response.json();
+      let syntheticId = -1;
+      for (const feature of collection.features || []) {
+        const props = feature.properties || {};
+        const confidence = Number(props.confidence ?? props.building_presence ?? 1);
+        const rawHeight = Number(props.height_m ?? props.height ?? props.building_height);
+        if (!Number.isFinite(confidence) || confidence < 0.45) continue;
+        const polygon = feature.geometry?.type === 'Polygon'
+          ? feature.geometry.coordinates?.[0]
+          : feature.geometry?.type === 'MultiPolygon' ? feature.geometry.coordinates?.[0]?.[0] : null;
+        if (!polygon || polygon.length < 4) continue;
+        const points = polygon.map(([lon, lat]) => geoToWorld(lat, lon));
+        if (points.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.z))) continue;
+        // OSM remains authoritative where it already maps a building. Avoid
+        // adding a second mass almost on top of an existing OSM footprint.
+        const cx = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+        const cz = points.reduce((sum, point) => sum + point.z, 0) / points.length;
+        const overlapsOsm = [...waysById.values()].some(way => {
+          if (!way.tags?.building) return false;
+          const mapped = (way.nodes || []).map(id => nodes.get(id)).filter(Boolean);
+          if (mapped.length < 3) return false;
+          const ox = mapped.reduce((sum, point) => sum + point.x, 0) / mapped.length;
+          const oz = mapped.reduce((sum, point) => sum + point.z, 0) / mapped.length;
+          return Math.hypot(cx - ox, cz - oz) < 3.5;
+        });
+        if (overlapsOsm) continue;
+        const nodeIds = [];
+        for (const point of points) {
+          const id = syntheticId--;
+          nodes.set(id, point);
+          nodeIds.push(id);
+        }
+        const tags = { building: props.building || 'yes', source: 'Google Open Buildings' };
+        if (Number.isFinite(rawHeight) && rawHeight >= 2 && rawHeight <= 100) tags.height = String(rawHeight);
+        if (props.colour || props['building:colour']) tags['building:colour'] = String(props.colour || props['building:colour']);
+        waysById.set(syntheticId--, { type: 'way', id: syntheticId + 1, nodes: nodeIds, tags });
+        googleBuildingCount++;
+      }
+    }
+  } catch (error) {
+    console.info('Google Open Buildings asset not installed yet; using OSM buildings:', error?.message || error);
+  }
   const ways = [...waysById.values()];
   const roads = new THREE.Group(); roads.name = 'REAL_OPENSTREETMAP_ROADS';
   const buildings = new THREE.Group(); buildings.name = 'REAL_OPENSTREETMAP_BUILDING_FOOTPRINTS';
@@ -413,6 +464,8 @@ export async function loadKathmanduOSM(scene) {
       )));
       const explicitHeight = Number.parseFloat(String(tags.height || '').replace(/m$/i, ''));
       const roofHeight = Math.max(0, Math.min(8, Number.parseFloat(String(tags['roof:height'] || '').replace(/m$/i, '')) || 0));
+      // Google Open Buildings heights are estimates; prefer valid mapped height,
+      // otherwise retain the OSM height/levels fallback.
       const height = Math.max(3.2, Math.min(55, (Number.isFinite(explicitHeight) && explicitHeight > 0 ? explicitHeight : levels * 3.05) + roofHeight));
       const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
       geometry.rotateX(-Math.PI / 2);
