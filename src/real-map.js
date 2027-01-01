@@ -419,6 +419,9 @@ export async function loadKathmanduOSM(scene) {
   }
   console.info('Google Open Buildings height matches:', googleHeightCount);
 
+// The Kathmandu OSM extract contains far more footprints than the old 30k cap.
+// Keep the first playable release bounded, but expose more mapped buildings.
+// Facade details remain instanced and separately capped below for GPU stability.
   const ways = [...waysById.values()];
   const roads = new THREE.Group(); roads.name = 'REAL_OPENSTREETMAP_ROADS';
   const buildings = new THREE.Group(); buildings.name = 'REAL_OPENSTREETMAP_BUILDING_FOOTPRINTS';
@@ -506,7 +509,7 @@ export async function loadKathmanduOSM(scene) {
       const mesh = polygonMesh(points, isWater ? waterMaterial : isWood ? woodlandMaterial : parkMaterial, isWater ? 0.012 : 0.004);
       if (mesh) { (isWater ? waterways : greenSpaces).add(mesh); if (!isWater) greenCount++; }
     }
-    if (tags.building && points.length >= 4 && buildingCount < 30000) {
+    if (tags.building && points.length >= 4 && buildingCount < 45000) {
       const ring = points.map(p => [p.x, -p.z]);
       if (Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) > 0.1) ring.push(ring[0]);
       const shape = new THREE.Shape();
