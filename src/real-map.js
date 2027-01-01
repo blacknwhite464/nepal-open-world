@@ -64,6 +64,8 @@ export function loadKathmanduRasterMap(scene) {
   // zoom-16 layer covers central Kathmandu for street-level riding.
   addLayer(14, 3, -0.42, 'VALLEY_SATELLITE');
   addLayer(16, 3, -0.38, 'CENTRAL_KATHMANDU_SATELLITE');
+  // Higher-detail imagery for the playable central riding area.
+  addLayer(18, 1, -0.34, 'STREET_LEVEL_KATHMANDU_SATELLITE');
   scene.add(group);
   return Promise.all(jobs).then(results => ({
     group, loadedTiles: results.filter(Boolean).length, totalTiles: results.length
@@ -439,10 +441,16 @@ export async function loadKathmanduOSM(scene) {
   const windowMaterial = new THREE.MeshStandardMaterial({ color: 0x263e4c, roughness: 0.28, metalness: 0.32, emissive: 0x101d27, emissiveIntensity: 0.16 });
   const tankMaterial = new THREE.MeshStandardMaterial({ color: 0x66747a, roughness: 0.72, metalness: 0.12 });
   const windowMatrices = [];
+  const balconyMatrices = [];
+  const balconyRailMatrices = [];
   const tankMatrices = [];
   const roofGeometries = [];
   const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x777b78, roughness: 0.98, metalness: 0 });
   const facadeWindow = new THREE.BoxGeometry(0.92, 1.08, 0.10);
+  const balconyGeometry = new THREE.BoxGeometry(1.55, 0.13, 0.58);
+  const balconyRailGeometry = new THREE.BoxGeometry(1.55, 0.68, 0.065);
+  const balconyMaterial = new THREE.MeshStandardMaterial({ color: 0xaaa69b, roughness: 0.9, metalness: 0.05 });
+  const balconyRailMaterial = new THREE.MeshStandardMaterial({ color: 0x50595a, roughness: 0.62, metalness: 0.42 });
   const tankGeometry = new THREE.CylinderGeometry(0.58, 0.58, 1.05, 10);
   const parkMaterial = new THREE.MeshStandardMaterial({ color: 0x557d55, roughness: 1, side: THREE.DoubleSide });
   const woodlandMaterial = new THREE.MeshStandardMaterial({ color: 0x365f43, roughness: 1, side: THREE.DoubleSide });
@@ -552,6 +560,14 @@ export async function loadKathmanduOSM(scene) {
                 new THREE.Vector3(1, 1, 1)
               );
               windowMatrices.push(matrix);
+              // Alternate projecting concrete balconies along mapped street facades.
+              if (col % 2 === 0 && edgeLength > 5.5 && balconyMatrices.length < 24000) {
+                const balconyPosition = new THREE.Vector3(wx + normalX * side * 0.34, wy - 0.78, wz + normalZ * side * 0.34);
+                const balconyRotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+                balconyMatrices.push(new THREE.Matrix4().compose(balconyPosition, balconyRotation, new THREE.Vector3(1, 1, 1)));
+                const railPosition = balconyPosition.clone(); railPosition.y += 0.39;
+                balconyRailMatrices.push(new THREE.Matrix4().compose(railPosition, balconyRotation, new THREE.Vector3(1, 1, 1)));
+              }
             }
           }
         }
@@ -596,6 +612,18 @@ export async function loadKathmanduOSM(scene) {
     windows.instanceMatrix.needsUpdate = true;
     windows.name = 'REAL_KATHMANDU_FACADE_WINDOWS';
     buildings.add(windows);
+  }
+  if (balconyMatrices.length) {
+    const balconies = new THREE.InstancedMesh(balconyGeometry, balconyMaterial, balconyMatrices.length);
+    balconyMatrices.forEach((matrix, index) => balconies.setMatrixAt(index, matrix));
+    balconies.instanceMatrix.needsUpdate = true;
+    balconies.name = 'REAL_KATHMANDU_PROJECTING_BALCONIES';
+    buildings.add(balconies);
+    const rails = new THREE.InstancedMesh(balconyRailGeometry, balconyRailMaterial, balconyRailMatrices.length);
+    balconyRailMatrices.forEach((matrix, index) => rails.setMatrixAt(index, matrix));
+    rails.instanceMatrix.needsUpdate = true;
+    rails.name = 'REAL_KATHMANDU_BALCONY_RAILINGS';
+    buildings.add(rails);
   }
   if (roofGeometries.length) {
     const mergedRoofs = mergeGeometries(roofGeometries, false);
