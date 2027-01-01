@@ -765,7 +765,7 @@ for (let i = 0; i < trafficTypes.length; i++) {
     lampMesh.position.set(x,.58,-type.d/2-.015); car.add(lampMesh);
   }
   scene.add(car);
-  traffic.push({car,type,lane:i%2?-2.0:2.0,offset:i*61,direction:i%2?1:-1,axis:i%4<2?'x':'z',velocity:0});
+  traffic.push({car,type,lane:i%2?-2.0:2.0,offset:i*61,direction:Math.floor(i/2)%2===0?1:-1,routeIndex:Math.floor(i/2),axis:i%4<2?'x':'z',velocity:0});
 }
 const trafficSignals = [];
 function spawnTrafficSignals() {
@@ -804,7 +804,7 @@ function updateTrafficSignals(dt) {
 function updateTraffic(dt) {
   for (const [index, item] of traffic.entries()) {
     if (!realTrafficRoutes.length) continue;
-    const route = realTrafficRoutes[index % realTrafficRoutes.length];
+    const route = realTrafficRoutes[item.routeIndex % realTrafficRoutes.length];
     const direction = item.direction;
     const distance = direction > 0 ? item.offset : route.length - item.offset;
     let segmentIndex = 1;
@@ -824,14 +824,13 @@ function updateTraffic(dt) {
     if (redSignal) targetSpeed = 0;
     for (const other of traffic) {
       if (other === item || other.car.visible === false) continue;
-      if (other.routeIndex !== index % realTrafficRoutes.length) continue;
-      const gap = Math.abs(other.offset - item.offset);
-      if (gap < 10 && gap > 0.1) targetSpeed = Math.min(targetSpeed, Math.max(0, (gap - 3) * 0.8));
+      if (other.routeIndex !== item.routeIndex || other.direction !== item.direction) continue;
+      const gap = (other.offset - item.offset + route.length) % route.length;
+      if (gap < 14 && gap > 0.1) targetSpeed = Math.min(targetSpeed, Math.max(0, (gap - 4) * 0.75));
     }
     const acceleration = targetSpeed < item.velocity ? 8.5 : 2.2;
     item.velocity = THREE.MathUtils.damp(item.velocity, targetSpeed, acceleration, dt);
     item.offset = (item.offset + item.velocity * dt * direction + route.length * 2) % route.length;
-    item.routeIndex = index % realTrafficRoutes.length;
     item.car.position.set(x, getKathmanduElevationAtWorld(x, z), z);
     item.car.rotation.y = Math.atan2(dx, dz);
   }
