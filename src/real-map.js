@@ -322,10 +322,19 @@ export async function loadKathmanduOSM(scene) {
   const asphalt = new THREE.MeshStandardMaterial({ color: 0x343a3b, roughness: 0.98 });
   const footpath = new THREE.MeshStandardMaterial({ color: 0x77766e, roughness: 1 });
   const buildingMaterials = [
-    new THREE.MeshStandardMaterial({ color: 0xb8a28d, roughness: 0.95 }),
-    new THREE.MeshStandardMaterial({ color: 0xc6b8a2, roughness: 0.95 }),
-    new THREE.MeshStandardMaterial({ color: 0x9d8878, roughness: 0.95 })
+    new THREE.MeshStandardMaterial({ color: 0xc8b9a5, roughness: 0.94 }),
+    new THREE.MeshStandardMaterial({ color: 0xb69b83, roughness: 0.94 }),
+    new THREE.MeshStandardMaterial({ color: 0xd2c9b9, roughness: 0.94 }),
+    new THREE.MeshStandardMaterial({ color: 0x9faaa9, roughness: 0.92 }),
+    new THREE.MeshStandardMaterial({ color: 0xb7a18f, roughness: 0.96 }),
+    new THREE.MeshStandardMaterial({ color: 0x8e7969, roughness: 0.96 })
   ];
+  const windowMaterial = new THREE.MeshStandardMaterial({ color: 0x263e4c, roughness: 0.28, metalness: 0.32, emissive: 0x101d27, emissiveIntensity: 0.16 });
+  const tankMaterial = new THREE.MeshStandardMaterial({ color: 0x66747a, roughness: 0.72, metalness: 0.12 });
+  const windowMatrices = [];
+  const tankMatrices = [];
+  const facadeWindow = new THREE.BoxGeometry(0.92, 1.08, 0.10);
+  const tankGeometry = new THREE.CylinderGeometry(0.58, 0.58, 1.05, 10);
   const parkMaterial = new THREE.MeshStandardMaterial({ color: 0x557d55, roughness: 1, side: THREE.DoubleSide });
   const woodlandMaterial = new THREE.MeshStandardMaterial({ color: 0x365f43, roughness: 1, side: THREE.DoubleSide });
   const waterMaterial = new THREE.MeshStandardMaterial({ color: 0x397f9b, roughness: 0.35, metalness: 0.08, side: THREE.DoubleSide });
@@ -383,13 +392,61 @@ export async function loadKathmanduOSM(scene) {
       const shape = new THREE.Shape();
       shape.moveTo(ring[0][0], ring[0][1]);
       for (let i = 1; i < ring.length; i++) shape.lineTo(ring[i][0], ring[i][1]);
-      const levels = Math.max(1, Math.min(12, Number.parseInt(tags['building:levels'] || '2', 10) || 2));
-      const height = Math.max(3.2, Math.min(42, Number.parseFloat(tags.height) || levels * 3.1));
+      const buildingType = String(tags.building).toLowerCase();
+      const areaTag = Number.parseFloat(tags['building:levels']);
+      const levels = Math.max(1, Math.min(16, areaTag || (
+        /apartments|commercial|office|hotel|hospital|university|school/.test(buildingType) ? 4 :
+        /industrial|warehouse|retail/.test(buildingType) ? 2 : 2
+      )));
+      const height = Math.max(3.2, Math.min(55, Number.parseFloat(tags.height) || levels * 3.05));
       const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
       geometry.rotateX(-Math.PI / 2);
       const baseY = points.reduce((sum, point) => sum + getKathmanduElevationAtWorld(point.x, point.z), 0) / points.length;
       geometry.translate(0, baseY + 0.10, 0);
-      const batch = buildingBatches[buildingCount % buildingMaterials.length];
+      const materialIndex = /apartments|commercial|office|hotel|hospital|university|school/.test(buildingType) ? 2 :
+        /industrial|warehouse/.test(buildingType) ? 3 :
+        /religious|temple|church|monastery/.test(buildingType) ? 4 :
+        /retail|kiosk/.test(buildingType) ? 1 : (buildingCount % 6);
+      const batch = buildingBatches[materialIndex];
+      // Add facade windows along every mapped wall, using real footprint edges and tagged floor count.
+      const windowRows = Math.max(1, Math.min(14, Math.floor(height / 3.05)));
+      for (let edge = 0; edge < points.length; edge++) {
+        const a = points[edge], b = points[(edge + 1) % points.length];
+        const dx = b.x - a.x, dz = b.z - a.z, edgeLength = Math.hypot(dx, dz);
+        if (edgeLength < 3.4) continue;
+        const yaw = Math.atan2(-dz, dx);
+        const normalX = -dz / edgeLength, normalZ = dx / edgeLength;
+        const count = Math.min(10, Math.max(1, Math.floor((edgeLength - 1.2) / 3.4)));
+        for (let row = 0; row < windowRows; row++) {
+          for (let col = 0; col < count; col++) {
+            if (windowMatrices.length >= 95000) break;
+            const t = (col + 0.5) / count;
+            const wx = a.x + dx * t, wz = a.z + dz * t;
+            const wy = baseY + 0.10 + Math.min(height - 0.75, 1.75 + row * 3.05);
+            for (const side of [-1, 1]) {
+              if (windowMatrices.length >= 95000) break;
+              const matrix = new THREE.Matrix4().compose(
+                new THREE.Vector3(wx + normalX * side * 0.075, wy, wz + normalZ * side * 0.075),
+                new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
+                new THREE.Vector3(1, 1, 1)
+              );
+              windowMatrices.push(matrix);
+            }
+          }
+        }
+      }
+      // Common Kathmandu rooftop water tanks; keep them instanced for low draw-call cost.
+      if (height >= 5.8 && buildingCount % 3 === 0 && tankMatrices.length < 5000) {
+        const xs = points.map(point => point.x), zs = points.map(point => point.z);
+        const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+        const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+        const matrix = new THREE.Matrix4().compose(
+          new THREE.Vector3(cx, baseY + height + 0.68, cz),
+          new THREE.Quaternion(),
+          new THREE.Vector3(1, 1, 1)
+        );
+        tankMatrices.push(matrix);
+      }
       const positionArray = geometry.getAttribute('position').array;
       const normalArray = geometry.getAttribute('normal').array;
       const indexArray = geometry.index ? geometry.index.array : null;
@@ -411,6 +468,20 @@ export async function loadKathmanduOSM(scene) {
       });
       buildingCount++;
     }
+  }
+  if (windowMatrices.length) {
+    const windows = new THREE.InstancedMesh(facadeWindow, windowMaterial, windowMatrices.length);
+    windowMatrices.forEach((matrix, index) => windows.setMatrixAt(index, matrix));
+    windows.instanceMatrix.needsUpdate = true;
+    windows.name = 'REAL_KATHMANDU_FACADE_WINDOWS';
+    buildings.add(windows);
+  }
+  if (tankMatrices.length) {
+    const tanks = new THREE.InstancedMesh(tankGeometry, tankMaterial, tankMatrices.length);
+    tankMatrices.forEach((matrix, index) => tanks.setMatrixAt(index, matrix));
+    tanks.instanceMatrix.needsUpdate = true;
+    tanks.name = 'KATHMANDU_ROOFTOP_WATER_TANKS';
+    buildings.add(tanks);
   }
   for (let i = 0; i < buildingBatches.length; i++) {
     const batch = buildingBatches[i];
