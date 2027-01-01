@@ -8,9 +8,11 @@ export function getKathmanduElevationAtWorld(x, z) {
 
 // Central Kathmandu is loaded first as a compact OpenStreetMap area for a faster first render.
 export const MAP_CENTER = { lat: 27.7048, lon: 85.3076 };
-// Cover Kathmandu, Swayambhu, Patan, Pashupatinath and Boudhanath in one playable valley.
-const VALLEY_BOUNDS = { south: 27.635, west: 85.245, north: 27.775, east: 85.405 };
-const TILE_ROWS = 2, TILE_COLS = 2; // Four large real-data sectors cover the Kathmandu urban valley.
+// Full Kathmandu Valley coverage: Kathmandu, Kirtipur, Patan, Bhaktapur,
+// Madhyapur Thimi, Budhanilkantha and the northern/southern valley edges.
+const VALLEY_BOUNDS = { south: 27.600, west: 85.200, north: 27.800, east: 85.470 };
+// Nine smaller sectors keep Overpass requests bounded while covering the full valley.
+const TILE_ROWS = 3, TILE_COLS = 3;
 // Raster street tiles provide an immediate, recognizable real map even when Overpass vector data is slow.
 export function loadKathmanduRasterMap(scene) {
   const group = new THREE.Group();
@@ -215,7 +217,7 @@ async function fetchTile(south, west, north, east) {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body: 'data=' + encodeURIComponent(tileQuery(bbox)),
-        signal: AbortSignal.timeout(15000)
+        signal: AbortSignal.timeout(45000)
       });
       if (!response.ok) throw new Error('OpenStreetMap server returned ' + response.status);
       return await response.json();
@@ -504,7 +506,7 @@ export async function loadKathmanduOSM(scene) {
       const mesh = polygonMesh(points, isWater ? waterMaterial : isWood ? woodlandMaterial : parkMaterial, isWater ? 0.012 : 0.004);
       if (mesh) { (isWater ? waterways : greenSpaces).add(mesh); if (!isWater) greenCount++; }
     }
-    if (tags.building && points.length >= 4 && buildingCount < 9000) {
+    if (tags.building && points.length >= 4 && buildingCount < 30000) {
       const ring = points.map(p => [p.x, -p.z]);
       if (Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) > 0.1) ring.push(ring[0]);
       const shape = new THREE.Shape();
