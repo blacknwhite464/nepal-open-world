@@ -302,6 +302,8 @@ export async function loadKathmanduOSM(scene) {
   const woodlandMaterial = new THREE.MeshStandardMaterial({ color: 0x365f43, roughness: 1, side: THREE.DoubleSide });
   const waterMaterial = new THREE.MeshStandardMaterial({ color: 0x397f9b, roughness: 0.35, metalness: 0.08, side: THREE.DoubleSide });
   const collisionBounds = [];
+  // Batch real building geometry by material to keep dense Kathmandu blocks performant.
+  const buildingBatches = buildingMaterials.map(() => ({ positions: [], normals: [], indices: [], vertexCount: 0 }));
   let roadCount = 0, buildingCount = 0, greenCount = 0, waterwayCount = 0, spawn = null, nearest = Infinity;
 
   for (const way of ways) {
@@ -325,7 +327,7 @@ export async function loadKathmanduOSM(scene) {
       const mesh = polygonMesh(points, isWater ? waterMaterial : isWood ? woodlandMaterial : parkMaterial, isWater ? 0.012 : 0.004);
       if (mesh) { (isWater ? waterways : greenSpaces).add(mesh); if (!isWater) greenCount++; }
     }
-    if (tags.building && points.length >= 4 && buildingCount < 8000) {
+    if (tags.building && points.length >= 4 && buildingCount < 24000) {
       const ring = points.map(p => [p.x, -p.z]);
       if (Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) > 0.1) ring.push(ring[0]);
       const shape = new THREE.Shape();
@@ -335,9 +337,21 @@ export async function loadKathmanduOSM(scene) {
       const height = Math.max(3.2, Math.min(42, Number.parseFloat(tags.height) || levels * 3.1));
       const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
       geometry.rotateX(-Math.PI / 2);
-      const mesh = new THREE.Mesh(geometry, buildingMaterials[buildingCount % buildingMaterials.length]);
       const baseY = points.reduce((sum, point) => sum + getKathmanduElevationAtWorld(point.x, point.z), 0) / points.length;
-      mesh.position.y = baseY + 0.10; mesh.receiveShadow = true; buildings.add(mesh);
+      geometry.translate(0, baseY + 0.10, 0);
+      const batch = buildingBatches[buildingCount % buildingMaterials.length];
+      const positionArray = geometry.getAttribute('position').array;
+      const normalArray = geometry.getAttribute('normal').array;
+      const indexArray = geometry.index ? geometry.index.array : null;
+      batch.positions.push(...positionArray);
+      batch.normals.push(...normalArray);
+      if (indexArray) {
+        for (const index of indexArray) batch.indices.push(index + batch.vertexCount);
+      } else {
+        for (let index = 0; index < positionArray.length / 3; index++) batch.indices.push(index + batch.vertexCount);
+      }
+      batch.vertexCount += positionArray.length / 3;
+      geometry.dispose();
       const xs = points.map(p => p.x), zs = points.map(p => p.z);
       collisionBounds.push({
         x: (Math.min(...xs) + Math.max(...xs)) / 2,
@@ -347,6 +361,19 @@ export async function loadKathmanduOSM(scene) {
       });
       buildingCount++;
     }
+  }
+  for (let i = 0; i < buildingBatches.length; i++) {
+    const batch = buildingBatches[i];
+    if (!batch.vertexCount) continue;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(batch.positions, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(batch.normals, 3));
+    geometry.setIndex(batch.indices);
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, buildingMaterials[i]);
+    mesh.receiveShadow = true;
+    mesh.name = 'BATCHED_REAL_KATHMANDU_BUILDINGS_' + i;
+    buildings.add(mesh);
   }
   if (!roadCount) throw new Error('OpenStreetMap returned no road geometry');
   scene.add(greenSpaces, waterways, roads, buildings);
