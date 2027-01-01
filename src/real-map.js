@@ -22,7 +22,6 @@ export function loadKathmanduRasterMap(scene) {
   const group = new THREE.Group();
   group.name = 'REAL_OPENSTREETMAP_RASTER_TILES';
   const tileMeters = 40075016.686 * Math.cos(latRad) / n;
-  const tileGeo = new THREE.PlaneGeometry(tileMeters, tileMeters);
   const loader = new THREE.TextureLoader();
   loader.crossOrigin = 'anonymous';
   const jobs = [];
@@ -33,10 +32,20 @@ export function loadKathmanduRasterMap(scene) {
       const url = `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`;
       const x = (tx + 0.5 - centerX) * tileMeters;
       const z = (centerY - (ty + 0.5)) * tileMeters;
+      // Subdivide each image tile and drape it over the real DEM so hills do not hide the street map.
+      const tileGeo = new THREE.PlaneGeometry(tileMeters, tileMeters, 16, 16);
+      tileGeo.rotateX(-Math.PI / 2);
+      const vertices = tileGeo.getAttribute('position');
+      for (let vertex = 0; vertex < vertices.count; vertex++) {
+        const worldX = x + vertices.getX(vertex);
+        const worldZ = z + vertices.getZ(vertex);
+        vertices.setY(vertex, getKathmanduElevationAtWorld(worldX, worldZ) + 0.22);
+      }
+      vertices.needsUpdate = true;
+      tileGeo.computeVertexNormals();
       const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
       const mesh = new THREE.Mesh(tileGeo, material);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(x, 0.04, z);
+      mesh.position.set(x, 0, z);
       group.add(mesh);
       jobs.push(new Promise(resolve => {
         loader.load(url, texture => {
