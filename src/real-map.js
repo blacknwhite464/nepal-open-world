@@ -444,6 +444,7 @@ export async function loadKathmanduOSM(scene) {
   const balconyMatrices = [];
   const balconyRailMatrices = [];
   const tankMatrices = [];
+  const roofParapetMatrices = [];
   const roofGeometries = [];
   const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x777b78, roughness: 0.98, metalness: 0 });
   const facadeWindow = new THREE.BoxGeometry(0.92, 1.08, 0.10);
@@ -545,6 +546,21 @@ export async function loadKathmanduOSM(scene) {
         if (edgeLength < 3.4) continue;
         const yaw = Math.atan2(-dz, dx);
         const normalX = -dz / edgeLength, normalZ = dx / edgeLength;
+        // Low concrete parapets are characteristic of Kathmandu flat-roof
+        // buildings. Model them as individual roof-edge elements, not a taller
+        // extrusion, so the skyline gains a believable roof silhouette.
+        if (edgeLength > 2.4 && roofParapetMatrices.length < 65000) {
+          const parapetPosition = new THREE.Vector3(
+            (a.x + b.x) / 2,
+            baseY + height + 0.36,
+            (a.z + b.z) / 2
+          );
+          const parapetRotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+          roofParapetMatrices.push(new THREE.Matrix4().compose(
+            parapetPosition, parapetRotation,
+            new THREE.Vector3(edgeLength + 0.12, 0.72, 0.18)
+          ));
+        }
         const count = Math.min(10, Math.max(1, Math.floor((edgeLength - 1.2) / 3.4)));
         for (let row = 0; row < windowRows; row++) {
           for (let col = 0; col < count; col++) {
@@ -635,6 +651,15 @@ export async function loadKathmanduOSM(scene) {
       roofs.receiveShadow = true;
       buildings.add(roofs);
     }
+  }
+  if (roofParapetMatrices.length) {
+    const parapetGeometry = new THREE.BoxGeometry(1, 1, 1);
+    const parapetMaterial = new THREE.MeshStandardMaterial({ color: 0xaaa69d, roughness: 0.96, metalness: 0 });
+    const parapets = new THREE.InstancedMesh(parapetGeometry, parapetMaterial, roofParapetMatrices.length);
+    roofParapetMatrices.forEach((matrix, index) => parapets.setMatrixAt(index, matrix));
+    parapets.instanceMatrix.needsUpdate = true;
+    parapets.name = 'KATHMANDU_CONCRETE_ROOF_PARAPETS';
+    buildings.add(parapets);
   }
   if (tankMatrices.length) {
     const tanks = new THREE.InstancedMesh(tankGeometry, tankMaterial, tankMatrices.length);
