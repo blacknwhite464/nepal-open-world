@@ -367,28 +367,28 @@ const landmarks = [
   { name: 'KUMARI GHAR', lat: 27.7046, lon: 85.3080, radius: 30, kind: 'pagoda' },
   { name: 'AKASH BHAIRAV TEMPLE', lat: 27.7042, lon: 85.3100, radius: 30, kind: 'pagoda' },
   { name: 'SETOPUL / BAGMATI CORRIDOR', lat: 27.7000, lon: 85.3340, radius: 40, kind: 'pagoda' },
-  { name: 'BUDHANILKANTHA TEMPLE', lat: 27.7808, lon: 85.3620, radius: 55, kind: 'pagoda' },
+  { name: 'BUDHANILKANTHA TEMPLE', lat: 27.7700, lon: 85.3620, radius: 55, kind: 'pagoda' },
   { name: 'KOPAN MONASTERY', lat: 27.7420, lon: 85.3650, radius: 50, kind: 'pagoda' },
   { name: 'GOKARNA MAHADEV TEMPLE', lat: 27.7350, lon: 85.3820, radius: 45, kind: 'pagoda' },
-  { name: 'SANKHU BAJRAYOGINI', lat: 27.7380, lon: 85.4570, radius: 50, kind: 'pagoda' },
-  { name: 'GODAVARI BOTANICAL GARDEN', lat: 27.5920, lon: 85.3820, radius: 55, kind: 'pagoda' },
-  { name: 'PHULCHOWKI VIEW AREA', lat: 27.5740, lon: 85.3970, radius: 60, kind: 'pagoda' },
+  { name: 'KAPAN GUMBA', lat: 27.7380, lon: 85.3950, radius: 50, kind: 'pagoda' },
+  { name: 'SATDOBATO CHOWK', lat: 27.6420, lon: 85.3820, radius: 55, kind: 'pagoda' },
+  { name: 'CHAPAGAUN', lat: 27.6360, lon: 85.3970, radius: 60, kind: 'pagoda' },
   { name: 'CHOBHAR GORGE', lat: 27.6620, lon: 85.2820, radius: 45, kind: 'pagoda' },
   { name: 'TAUDAHA LAKE', lat: 27.6450, lon: 85.2850, radius: 45, kind: 'stupa' },
-  { name: 'DAKSHINKALI TEMPLE', lat: 27.5830, lon: 85.2650, radius: 55, kind: 'pagoda' },
+  { name: 'BALKHU CHOWK', lat: 27.6360, lon: 85.2650, radius: 55, kind: 'pagoda' },
   { name: 'WHITE GUMBA (DRUK AMITABHA)', lat: 27.7240, lon: 85.2550, radius: 55, kind: 'stupa' },
   { name: 'NAGARJUN / JAMACHO', lat: 27.7380, lon: 85.2800, radius: 55, kind: 'stupa' },
-  { name: 'BHAISepati', lat: 27.6600, lon: 85.3100, radius: 40, kind: 'pagoda' },
+  { name: 'BHAISEPATI', lat: 27.6600, lon: 85.3100, radius: 40, kind: 'pagoda' },
   { name: 'PULCHOWK', lat: 27.6770, lon: 85.3170, radius: 40, kind: 'pagoda' },
   { name: 'JAWALAKHEL ZOO', lat: 27.6720, lon: 85.3130, radius: 45, kind: 'pagoda' },
-  { name: 'KUpondole', lat: 27.6880, lon: 85.3150, radius: 40, kind: 'pagoda' },
+  { name: 'KUPONDOLE', lat: 27.6880, lon: 85.3150, radius: 40, kind: 'pagoda' },
   { name: 'BALKUMARI', lat: 27.6660, lon: 85.3400, radius: 40, kind: 'pagoda' },
   { name: 'IMADOL', lat: 27.6600, lon: 85.3500, radius: 40, kind: 'pagoda' },
   { name: 'SATDOBATO', lat: 27.6580, lon: 85.3240, radius: 40, kind: 'pagoda' },
-  { name: 'BANEPA GATEWAY', lat: 27.6300, lon: 85.5200, radius: 55, kind: 'pagoda' },
+  { name: 'BALAJU BYPASS', lat: 27.6750, lon: 85.3900, radius: 55, kind: 'pagoda' },
   { name: 'KAMALBINAYAK', lat: 27.6750, lon: 85.4350, radius: 45, kind: 'pagoda' },
   { name: 'SIDDHA POKHARI', lat: 27.6730, lon: 85.4260, radius: 35, kind: 'pagoda' },
-  { name: 'NAGARKOT VIEWPOINT', lat: 27.7170, lon: 85.5200, radius: 65, kind: 'stupa' }
+  { name: 'MAHARAJGUNJ', lat: 27.7480, lon: 85.3950, radius: 65, kind: 'stupa' }
 ].map(place => ({ ...place, ...geoToWorld(place.lat, place.lon) }));
 const placesList = document.querySelector('#map-places');
 if (placesList) {
@@ -563,6 +563,9 @@ function animate() {
     person.position.y += Math.abs(Math.sin(performance.now() * .012)) * (move ? .07 : 0);
     legL.rotation.x = move ? Math.sin(performance.now() * .012) * .6 : 0;
     legR.rotation.x = -legL.rotation.x;
+  }
+  for (const item of landmarkMarkers) {
+    item.marker.position.y = getKathmanduElevationAtWorld(item.place.x, item.place.z);
   }
   const actor = riding ? bike : person;
   const actorHeading = riding ? heading : walkHeading;
