@@ -62,9 +62,9 @@ export function loadKathmanduRasterMap(scene) {
       }
     }
   };
-  // Broad lower-resolution imagery covers the whole playable valley. A sharper
-  // zoom-16 layer covers central Kathmandu for street-level riding.
-  addLayer(14, 3, 0.025, 'VALLEY_SATELLITE');
+  // Zoom 13 covers the expanded full valley; sharper zoom-16 and zoom-18
+  // overlays add detail around central Kathmandu for street-level riding.
+  addLayer(13, 3, 0.025, 'VALLEY_SATELLITE');
   addLayer(16, 3, 0.04, 'CENTRAL_KATHMANDU_SATELLITE');
   // Higher-detail imagery for the playable central riding area.
   addLayer(18, 1, 0.055, 'STREET_LEVEL_KATHMANDU_SATELLITE');
