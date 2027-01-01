@@ -60,15 +60,13 @@ ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShado
 const terrainReady = loadKathmanduTerrain(scene).then(result => {
   // Keep a visible base plane beneath DEM tiles so a bad/partial terrain tile cannot leave a black void.
   ground.visible = true;
-  document.querySelector('.top-status').innerHTML =
-    '<span class="live-dot"></span> REAL 3D TERRAIN <span class="divider">/</span> KATHMANDU';
+  updateMapStatus();
   notify('Real Nepal elevation terrain loaded · ' + result.tileCount + ' terrain tiles');
 }).catch(error => {
   console.warn('Real elevation terrain could not load:', error);
   // Keep the playable ground visible whenever DEM tiles cannot be decoded.
   ground.visible = true;
-  document.querySelector('.top-status').innerHTML =
-    '<span class="live-dot"></span> TERRAIN FALLBACK <span class="divider">/</span> KATHMANDU';
+  updateMapStatus();
   notify('Elevation data unavailable. Kathmandu map fallback is active.');
 });
 
@@ -359,7 +357,6 @@ terrainReady.catch(() => null).then(() => loadKathmanduRasterMap(scene)).then(re
 });
 
 // Replace the placeholder street grid with real OpenStreetMap roads and building footprints.
-let realMapLoaded = false;
 let realTrafficRoutes = [];
 let realRoadGraph = [];
 let activeNavigation = null;
@@ -406,7 +403,7 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
 }).catch(error => {
   console.error('OpenStreetMap load failed:', error);
   // Preserve the raster map or local prototype instead of presenting an empty world.
-  document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> KATHMANDU MAP FALLBACK';
+  updateMapStatus();
   const overlay = document.querySelector('#loading');
   if (overlay) {
     overlay.classList.add('done');
