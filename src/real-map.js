@@ -74,6 +74,73 @@ export function loadKathmanduRasterMap(scene) {
   }));
 }
 
+
+/**
+ * Keep high-resolution satellite imagery resident around the player.
+ * Low-resolution valley coverage remains underneath as a seamless fallback.
+ */
+export function updateKathmanduRasterStreaming(group, worldX, worldZ) {
+  if (!group) return;
+  const zoom = 16, radius = 2;
+  const n = 2 ** zoom;
+  const latRad = MAP_CENTER.lat * Math.PI / 180;
+  const centerX = (MAP_CENTER.lon + 180) / 360 * n;
+  const centerY = (1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2 * n;
+  const tileMeters = 40075016.686 * Math.cos(latRad) / n;
+  const centerTileX = Math.floor(centerX + worldX / tileMeters);
+  const centerTileY = Math.floor(centerY - worldZ / tileMeters);
+  const state = group.userData.rasterStream || (group.userData.rasterStream = { tiles: new Map(), center: '' });
+  const key = centerTileX + ':' + centerTileY;
+  if (state.center === key) return;
+  state.center = key;
+  const loader = new THREE.TextureLoader();
+  loader.crossOrigin = 'anonymous';
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const tx = centerTileX + dx, ty = centerTileY + dy;
+      const tileKey = tx + ':' + ty;
+      if (state.tiles.has(tileKey)) continue;
+      const x = (tx + 0.5 - centerX) * tileMeters;
+      const z = (centerY - (ty + 0.5)) * tileMeters;
+      const geometry = new THREE.PlaneGeometry(tileMeters, tileMeters, 12, 12);
+      geometry.rotateX(-Math.PI / 2);
+      const vertices = geometry.getAttribute('position');
+      for (let i = 0; i < vertices.count; i++) {
+        const wx = x + vertices.getX(i), wz = z + vertices.getZ(i);
+        vertices.setY(i, getKathmanduElevationAtWorld(wx, wz) + 0.075);
+      }
+      vertices.needsUpdate = true;
+      geometry.computeVertexNormals();
+      const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, 0, z);
+      mesh.name = 'STREAMED_VALLEY_IMAGERY_' + zoom + '_' + tx + '_' + ty;
+      mesh.frustumCulled = true;
+      group.add(mesh);
+      state.tiles.set(tileKey, { mesh, material, lastUsed: performance.now() });
+      const url = `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+      loader.load(url, texture => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        material.map = texture;
+        material.needsUpdate = true;
+      }, undefined, () => {
+        // Keep the valley basemap visible if a streamed high-resolution tile fails.
+        mesh.visible = false;
+      });
+    }
+  }
+  for (const [tileKey, tile] of state.tiles) {
+    const [tx, ty] = tileKey.split(':').map(Number);
+    if (Math.abs(tx - centerTileX) > radius + 1 || Math.abs(ty - centerTileY) > radius + 1) {
+      group.remove(tile.mesh);
+      tile.mesh.geometry.dispose();
+      tile.material.map?.dispose();
+      tile.material.dispose();
+      state.tiles.delete(tileKey);
+    }
+  }
+}
+
 /**
  * Build a real 3D Kathmandu Valley terrain surface from AWS Terrain Tiles
  * (Terrarium DEM). Heights are decoded from RGB pixels; no hand-made hills.
@@ -451,6 +518,8 @@ export async function loadKathmanduOSM(scene) {
   const balconyRailMatrices = [];
   const tankMatrices = [];
   const roofParapetMatrices = [];
+  const solarPanelMatrices = [];
+  const rooftopShedMatrices = [];
   const roofGeometries = [];
   const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x777b78, roughness: 0.98, metalness: 0 });
   const facadeWindow = new THREE.BoxGeometry(0.92, 1.08, 0.10);
@@ -594,11 +663,26 @@ export async function loadKathmanduOSM(scene) {
           }
         }
       }
+      // Rooftop solar hot-water collectors and small service sheds add locally
+      // recognizable Kathmandu roof detail without changing mapped footprints.
+      const xs = points.map(point => point.x), zs = points.map(point => point.z);
+      const roofCenterX = (Math.min(...xs) + Math.max(...xs)) / 2;
+      const roofCenterZ = (Math.min(...zs) + Math.max(...zs)) / 2;
+      if (height >= 6 && buildingCount % 5 === 0 && solarPanelMatrices.length < 9000) {
+        const panelPosition = new THREE.Vector3(roofCenterX, baseY + height + 0.34, roofCenterZ);
+        const panelRotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.18);
+        solarPanelMatrices.push(new THREE.Matrix4().compose(panelPosition, panelRotation, new THREE.Vector3(1.65, 0.12, 1.05)));
+      }
+      if (height >= 7 && buildingCount % 11 === 0 && rooftopShedMatrices.length < 3200) {
+        rooftopShedMatrices.push(new THREE.Matrix4().compose(
+          new THREE.Vector3(roofCenterX - 1.2, baseY + height + 0.72, roofCenterZ + 1.1),
+          new THREE.Quaternion(), new THREE.Vector3(1.8, 1.25, 1.7)
+        ));
+      }
       // Common Kathmandu rooftop water tanks; keep them instanced for low draw-call cost.
       if (height >= 5.8 && buildingCount % 3 === 0 && tankMatrices.length < 5000) {
-        const xs = points.map(point => point.x), zs = points.map(point => point.z);
-        const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-        const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+        const cx = roofCenterX;
+        const cz = roofCenterZ;
         const matrix = new THREE.Matrix4().compose(
           new THREE.Vector3(cx, baseY + height + 0.68, cz),
           new THREE.Quaternion(),
@@ -618,7 +702,6 @@ export async function loadKathmanduOSM(scene) {
       }
       batch.vertexCount += positionArray.length / 3;
       geometry.dispose();
-      const xs = points.map(p => p.x), zs = points.map(p => p.z);
       collisionBounds.push({
         x: (Math.min(...xs) + Math.max(...xs)) / 2,
         z: (Math.min(...zs) + Math.max(...zs)) / 2,
@@ -658,6 +741,24 @@ export async function loadKathmanduOSM(scene) {
       buildings.add(roofs);
     }
   }
+  if (solarPanelMatrices.length) {
+    const panelGeometry = new THREE.BoxGeometry(1, 1, 1);
+    const panelMaterial = new THREE.MeshStandardMaterial({ color: 0x243f50, roughness: 0.32, metalness: 0.55, emissive: 0x07131b, emissiveIntensity: 0.12 });
+    const panels = new THREE.InstancedMesh(panelGeometry, panelMaterial, solarPanelMatrices.length);
+    solarPanelMatrices.forEach((matrix, index) => panels.setMatrixAt(index, matrix));
+    panels.instanceMatrix.needsUpdate = true;
+    panels.name = 'KATHMANDU_ROOFTOP_SOLAR_COLLECTORS';
+    buildings.add(panels);
+  }
+  if (rooftopShedMatrices.length) {
+    const shedGeometry = new THREE.BoxGeometry(1, 1, 1);
+    const shedMaterial = new THREE.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 0.96 });
+    const sheds = new THREE.InstancedMesh(shedGeometry, shedMaterial, rooftopShedMatrices.length);
+    rooftopShedMatrices.forEach((matrix, index) => sheds.setMatrixAt(index, matrix));
+    sheds.instanceMatrix.needsUpdate = true;
+    sheds.name = 'KATHMANDU_ROOFTOP_SERVICE_SHEDS';
+    buildings.add(sheds);
+  }
   if (roofParapetMatrices.length) {
     const parapetGeometry = new THREE.BoxGeometry(1, 1, 1);
     const parapetMaterial = new THREE.MeshStandardMaterial({ color: 0xaaa69d, roughness: 0.96, metalness: 0 });
@@ -687,6 +788,20 @@ export async function loadKathmanduOSM(scene) {
     mesh.name = 'BATCHED_REAL_KATHMANDU_BUILDINGS_' + buildingBatchIndex++;
     buildings.add(mesh);
   }
+  // Mark mapped multi-way intersections with terrain-following paved junction
+  // aprons. The OSM graph node is the actual junction location, not a grid guess.
+  const junctionMaterial = new THREE.MeshStandardMaterial({ color: 0x34393b, roughness: 0.99 });
+  const junctions = new THREE.Group();
+  junctions.name = 'REAL_OSM_ROAD_JUNCTIONS';
+  const junctionGeometry = new THREE.CircleGeometry(4.2, 12);
+  junctionGeometry.rotateX(-Math.PI / 2);
+  for (const node of roadGraph.values()) {
+    if ((node.edges?.length || 0) < 3) continue;
+    const patch = new THREE.Mesh(junctionGeometry, junctionMaterial);
+    patch.position.set(node.x, getKathmanduElevationAtWorld(node.x, node.z) + 0.13, node.z);
+    junctions.add(patch);
+  }
+  if (junctions.children.length) roads.add(junctions);
   finishSegmentBatches(roads);
   finishSegmentBatches(waterways);
   if (!roadCount) throw new Error('OpenStreetMap returned no road geometry');
