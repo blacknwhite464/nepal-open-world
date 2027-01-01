@@ -53,9 +53,9 @@ The production site is generated in `dist/`. The GitHub Pages workflow downloads
 1. **Kathmandu map foundation (in progress)** — reliable central-city coverage, correct coordinate alignment, terrain-following roads, mapped junctions, building collision and repeatable offline assets.
 2. **Real building detail (in progress)** — mapped footprints/heights, facade windows, balconies, parapets, rooftop tanks, solar collectors and service structures; improve roof-shape tagging and coverage next.
 3. **Motorcycle handling (in progress)** — speed-sensitive steering, physical lean and terrain pitch response; next add suspension travel, traction/braking and camera damping.
-4. **Living streets** — expand route-following traffic, lane behaviour, signals, pedestrian crossings and pedestrian navigation.
-5. **Valley streaming** — load/unload OSM, imagery and DEM sectors around the player with LOD and cache management.
-6. **City expansion** — make map bounds/data manifests configurable, finish Kathmandu Valley, then add Pokhara and other cities using the same streaming pipeline.
+4. **Living streets (in progress)** — route-following cars, taxis, tempos, microbuses, buses and motorcycles; speed-aware braking, mapped traffic signals and junction pedestrian crossing behaviour. More robust lane connectivity, collision avoidance and crosswalk markings remain.
+5. **Valley streaming (first imagery pass)** — high-resolution satellite tiles now load around the player and unload outside the nearby radius, with the valley basemap underneath. OSM buildings/roads and DEM are still loaded as larger map datasets; sector-level vector/terrain streaming and LOD are the next engineering step.
+6. **City expansion** — finish Kathmandu Valley streaming and validate coverage, then parameterize city bounds/data manifests for Bhaktapur, Lalitpur and Pokhara.
 7. **Performance and release** — mobile GPU budgets, save data, sound, quality settings and automated browser QA.
 
 ## Data, licensing and realism
