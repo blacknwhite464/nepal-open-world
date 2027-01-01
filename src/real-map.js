@@ -322,17 +322,15 @@ export async function loadKathmanduOSM(scene) {
           roadGraph.set(id, { id, x: point.x, z: point.z, edges: [] });
         }
       }
-      const oneWay = tags.oneway === 'yes' || tags.oneway === '1' || tags.oneway === 'true' || (tags.oneway !== '-1' && ['motorway','motorway_link','trunk_link'].includes(tags.highway));
+      const reverseOnly = tags.oneway === '-1';
+      const oneWay = reverseOnly || tags.oneway === 'yes' || tags.oneway === '1' || tags.oneway === 'true' || ['motorway','motorway_link','trunk_link'].includes(tags.highway);
       for (let i = 1; i < roadNodeIds.length; i++) {
         const from = roadGraph.get(roadNodeIds[i - 1]), to = roadGraph.get(roadNodeIds[i]);
         const distance = Math.hypot(to.x - from.x, to.z - from.z);
         if (distance < 0.2) continue;
-        if (tags.oneway === '-1') to.edges.push({ to: from.id, distance });
+        if (reverseOnly) to.edges.push({ to: from.id, distance });
         else from.edges.push({ to: to.id, distance });
-        if (!oneWay) {
-          if (tags.oneway !== '-1') to.edges.push({ to: from.id, distance });
-          else from.edges.push({ to: to.id, distance });
-        }
+        if (!oneWay) to.edges.push({ to: from.id, distance });
       }
       const material = tags.highway === 'pedestrian' ? footpath : asphalt;
       for (let i = 1; i < points.length; i++) { segment(roads, points[i - 1], points[i], roadWidth(tags.highway), material); roadCount++; }
