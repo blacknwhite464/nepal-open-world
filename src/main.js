@@ -290,6 +290,7 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
     for (let i = 1; i < points.length; i++) cumulative.push(cumulative[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
     return { points, cumulative, length: cumulative[cumulative.length - 1] };
   }).filter(route => route.length > 90);
+  spawnAmbientLife();
   bike.position.set(map.spawn.x, getKathmanduElevationAtWorld(map.spawn.x, map.spawn.z), map.spawn.z);
   person.position.copy(bike.position);
   realMapLoaded = true;
@@ -535,6 +536,74 @@ function updateTraffic(dt) {
   }
 }
 
+// Ambient Kathmandu street life: walkers and street dogs use real OSM road geometry.
+const pedestrians = [];
+const streetDogs = [];
+const crowdMaterials = [mat(0x9b4f36), mat(0x3d6475), mat(0x8a795c), mat(0x536b4d), mat(0x6d536f)];
+function makeWalker(isDog = false) {
+  const group = new THREE.Group();
+  if (isDog) {
+    const fur = new THREE.MeshStandardMaterial({ color: 0x9a7956, roughness: 1 });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(.22, .52, 3, 7), fur);
+    body.rotation.z = Math.PI / 2; body.position.y = .48; group.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 8), fur);
+    head.position.set(0, .55, -.34); group.add(head);
+    for (const side of [-1, 1]) for (const z of [-.22, .22]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(.045, .055, .34, 6), fur);
+      leg.position.set(side * .13, .22, z); group.add(leg);
+    }
+  } else {
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(.22, .62, 4, 8), crowdMaterials[pedestrians.length % crowdMaterials.length]);
+    body.position.y = 1.02; group.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(.17, 10, 8), mat(0xb9825f));
+    head.position.y = 1.55; group.add(head);
+    const legs = [];
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(.075, .42, 3, 6), mat(0x30343a));
+      leg.position.set(side * .11, .43, 0); group.add(leg); legs.push(leg);
+    }
+    group.userData.legs = legs;
+  }
+  group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(group);
+  return group;
+}
+function spawnAmbientLife() {
+  if (!realTrafficRoutes.length || pedestrians.length) return;
+  for (let i = 0; i < 18; i++) {
+    const routeIndex = (i * 7) % realTrafficRoutes.length;
+    const route = realTrafficRoutes[routeIndex];
+    const walker = makeWalker(false);
+    pedestrians.push({ group: walker, route, distance: (i * 83) % route.length, side: i % 2 ? 1 : -1, speed: .65 + (i % 4) * .18 });
+  }
+  for (let i = 0; i < 5; i++) {
+    const route = realTrafficRoutes[(i * 11 + 3) % realTrafficRoutes.length];
+    const dog = makeWalker(true);
+    streetDogs.push({ group: dog, route, distance: (i * 137 + 55) % route.length, side: i % 2 ? -1 : 1, speed: .45 + i * .08 });
+  }
+}
+function updateAmbientLife(dt) {
+  for (const item of [...pedestrians, ...streetDogs]) {
+    const route = item.route;
+    if (!route || route.length < 1) continue;
+    item.distance = (item.distance + item.speed * dt) % route.length;
+    let j = 1;
+    while (j < route.cumulative.length - 1 && route.cumulative[j] < item.distance) j++;
+    const a = route.points[j - 1], b = route.points[j];
+    const len = Math.max(.001, route.cumulative[j] - route.cumulative[j - 1]);
+    const t = THREE.MathUtils.clamp((item.distance - route.cumulative[j - 1]) / len, 0, 1);
+    const dx = b.x - a.x, dz = b.z - a.z, inv = 1 / Math.max(.001, Math.hypot(dx, dz));
+    const x = THREE.MathUtils.lerp(a.x, b.x, t) + (-dz * inv) * item.side * (item.group.userData.legs ? 3.8 : 5.2);
+    const z = THREE.MathUtils.lerp(a.z, b.z, t) + (dx * inv) * item.side * (item.group.userData.legs ? 3.8 : 5.2);
+    item.group.position.set(x, getKathmanduElevationAtWorld(x, z), z);
+    item.group.rotation.y = Math.atan2(dx, dz);
+    if (item.group.userData.legs) {
+      const swing = Math.sin(performance.now() * .009 + item.distance) * .42;
+      item.group.userData.legs[0].rotation.x = swing;
+      item.group.userData.legs[1].rotation.x = -swing;
+    }
+  }
+}
 const clockEl = document.querySelector('#clock');
 function updateClock(dt) {
   clockSeconds = (clockSeconds + dt * 90) % 86400;
@@ -603,6 +672,7 @@ function animate() {
   camera.lookAt(look);
   updateClock(dt);
   updateTraffic(dt);
+  updateAmbientLife(dt);
   document.querySelector('#speed').textContent = String(Math.round(Math.abs(speed))).padStart(3, '0');
   const p = actor.position;
   document.querySelector('#coordinates').textContent = (27.7048 - p.z / 110540).toFixed(5) + '° N · ' + (85.3076 + p.x / (111320 * Math.cos(27.7048 * Math.PI / 180))).toFixed(5) + '° E';
