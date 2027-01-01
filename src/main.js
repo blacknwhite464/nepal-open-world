@@ -331,8 +331,8 @@ terrainReady.catch(() => null).then(() => loadKathmanduRasterMap(scene)).then(re
     generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
     generatedBuildingGroups.forEach(group => { group.visible = false; });
     proceduralDecorations.visible = false;
-    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> SATELLITE MAP ' + result.loadedTiles + '/' + result.totalTiles <span class="divider">/</span> KATHMANDU';
-    notify('Kathmandu street map tiles displayed. Loading detailed roads and buildings...');
+    document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> SATELLITE MAP ' + result.loadedTiles + '/' + result.totalTiles + ' <span class="divider">/</span> KATHMANDU';
+    notify('Satellite imagery displayed. Loading mapped Kathmandu roads and buildings...');
   } else {
     // A failed raster request must never hide the playable Kathmandu fallback.
     document.querySelector('.top-status').innerHTML = '<span class="live-dot"></span> KATHMANDU MAP FALLBACK';
