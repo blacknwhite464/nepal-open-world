@@ -325,6 +325,22 @@ export async function loadKathmanduOSM(scene) {
   // Google's public Open Buildings footprint + 2.5D height datasets and is
   // kept as a separate static asset so gameplay never depends on Earth Engine.
   let googleBuildingCount = 0;
+  const osmBuildingCenters = [];
+  for (const way of waysById.values()) {
+    if (!way.tags?.building) continue;
+    const mapped = (way.nodes || []).map(id => nodes.get(id)).filter(Boolean);
+    if (mapped.length < 3) continue;
+    osmBuildingCenters.push({
+      x: mapped.reduce((sum, point) => sum + point.x, 0) / mapped.length,
+      z: mapped.reduce((sum, point) => sum + point.z, 0) / mapped.length
+    });
+  }
+  const osmCenterGrid = new Map();
+  for (const center of osmBuildingCenters) {
+    const key = `${Math.floor(center.x / 8)},${Math.floor(center.z / 8)}`;
+    if (!osmCenterGrid.has(key)) osmCenterGrid.set(key, []);
+    osmCenterGrid.get(key).push(center);
+  }
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}data/google-open-buildings-kathmandu.geojson`, {
       signal: AbortSignal.timeout(9000)
@@ -347,14 +363,14 @@ export async function loadKathmanduOSM(scene) {
         // adding a second mass almost on top of an existing OSM footprint.
         const cx = points.reduce((sum, point) => sum + point.x, 0) / points.length;
         const cz = points.reduce((sum, point) => sum + point.z, 0) / points.length;
-        const overlapsOsm = [...waysById.values()].some(way => {
-          if (!way.tags?.building) return false;
-          const mapped = (way.nodes || []).map(id => nodes.get(id)).filter(Boolean);
-          if (mapped.length < 3) return false;
-          const ox = mapped.reduce((sum, point) => sum + point.x, 0) / mapped.length;
-          const oz = mapped.reduce((sum, point) => sum + point.z, 0) / mapped.length;
-          return Math.hypot(cx - ox, cz - oz) < 3.5;
-        });
+        const gx = Math.floor(cx / 8), gz = Math.floor(cz / 8);
+        let overlapsOsm = false;
+        for (let dx = -1; dx <= 1 && !overlapsOsm; dx++) {
+          for (let dz = -1; dz <= 1 && !overlapsOsm; dz++) {
+            const nearby = osmCenterGrid.get(`${gx + dx},${gz + dz}`) || [];
+            overlapsOsm = nearby.some(center => Math.hypot(cx - center.x, cz - center.z) < 3.5);
+          }
+        }
         if (overlapsOsm) continue;
         const nodeIds = [];
         for (const point of points) {
