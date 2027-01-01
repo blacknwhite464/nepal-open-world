@@ -32,6 +32,8 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Download Kathmandu elevation tiles
+        run: node scripts/fetch-terrain.mjs
 
       - name: Build production bundle
         run: npm run build
