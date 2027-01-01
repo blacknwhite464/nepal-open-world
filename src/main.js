@@ -43,6 +43,8 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 22000), materials.g
 // One map-status controller prevents terrain, satellite and OSM requests from
 // overwriting each other's status as their asynchronous requests finish.
 let satelliteMapLoaded = false;
+let satelliteMapGroup = null;
+let rasterStreamTick = 0;
 let realMapLoaded = false;
 function updateMapStatus() {
   const status = document.querySelector('.top-status');
@@ -351,6 +353,7 @@ bike.position.set(0, 0, 36);
 // Show real satellite imagery immediately; mapped road/building geometry follows when available.
 terrainReady.catch(() => null).then(() => loadKathmanduRasterMap(scene)).then(result => {
   if (result.loadedTiles > 0) {
+    satelliteMapGroup = result.group;
     generatedRoadMeshes.forEach(mesh => { mesh.visible = false; });
     generatedBuildingGroups.forEach(group => { group.visible = false; });
     proceduralDecorations.visible = false;
@@ -1001,6 +1004,11 @@ function animate() {
     item.marker.position.y = getKathmanduElevationAtWorld(item.place.x, item.place.z);
   }
   const actor = riding ? bike : person;
+  rasterStreamTick += dt;
+  if (rasterStreamTick >= 0.5 && satelliteMapLoaded && satelliteMapGroup) {
+    rasterStreamTick = 0;
+    updateKathmanduRasterStreaming(satelliteMapGroup, actor.position.x, actor.position.z);
+  }
   const actorHeading = riding ? heading : walkHeading;
   const dist = riding ? 10 : 7;
   if (riding && cameraMode === 'rider') {
