@@ -48,7 +48,7 @@ function updateMapStatus() {
   const status = document.querySelector('.top-status');
   if (!status) return;
   let label = 'KATHMANDU MAP FALLBACK';
-  if (satelliteMapLoaded && realMapLoaded) label = 'SATELLITE + REAL OSM MAP';
+  if (satelliteMapLoaded && realMapLoaded) label = 'FULL VALLEY · SATELLITE + REAL OSM';
   else if (realMapLoaded) label = 'REAL OSM MAP';
   else if (satelliteMapLoaded) label = 'SATELLITE MAP';
   else if (document.documentElement.dataset.mapConnecting === 'true') label = 'MAP CONNECTING / KATHMANDU';
@@ -401,7 +401,7 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
   document.querySelector('#loading')?.classList.add('done');
   setTimeout(() => document.querySelector('#loading')?.remove(), 500);
   updateMapStatus();
-  notify('Real OSM map loaded · ' + map.loadedTiles + ' map sector(s) · ' + map.roadCount.toLocaleString() + ' road segments · ' + map.buildingCount.toLocaleString() + ' buildings' + (map.failedTiles ? ' · ' + map.failedTiles + ' sectors unavailable' : '') + '.');
+  notify('Kathmandu Valley map loaded · ' + map.loadedTiles + '/9 sectors · ' + map.roadCount.toLocaleString() + ' road segments · ' + map.buildingCount.toLocaleString() + ' buildings' + (map.failedTiles ? ' · ' + map.failedTiles + ' sectors unavailable' : '') + '.');
 }).catch(error => {
   console.error('OpenStreetMap load failed:', error);
   // Preserve the raster map or local prototype instead of presenting an empty world.
@@ -916,8 +916,8 @@ function animate() {
     if (Math.abs(speed) > .6) heading += steer * dt * Math.sign(speed) * Math.min(1.55, Math.abs(speed) / 16);
     bike.position.x += Math.sin(heading) * (speed / 3.6) * dt;
     bike.position.z += Math.cos(heading) * (speed / 3.6) * dt;
-    bike.position.x = THREE.MathUtils.clamp(bike.position.x, -9000, 15500);
-    bike.position.z = THREE.MathUtils.clamp(bike.position.z, -11000, 10000);
+    bike.position.x = THREE.MathUtils.clamp(bike.position.x, -11000, 16500);
+    bike.position.z = THREE.MathUtils.clamp(bike.position.z, -12000, 12000);
     bike.position.y = getKathmanduElevationAtWorld(bike.position.x, bike.position.z);
     resolveBuildingCollision(bike, 1.45);
     bike.rotation.y = heading;
@@ -932,8 +932,8 @@ function animate() {
     person.rotation.y = walkHeading;
     person.position.x += Math.sin(walkHeading) * move * dt * 7;
     person.position.z += Math.cos(walkHeading) * move * dt * 7;
-    person.position.x = THREE.MathUtils.clamp(person.position.x, -9000, 15500);
-    person.position.z = THREE.MathUtils.clamp(person.position.z, -11000, 10000);
+    person.position.x = THREE.MathUtils.clamp(person.position.x, -11000, 16500);
+    person.position.z = THREE.MathUtils.clamp(person.position.z, -12000, 12000);
     person.position.y = getKathmanduElevationAtWorld(person.position.x, person.position.z);
     resolveBuildingCollision(person, .48);
     person.position.y += Math.abs(Math.sin(performance.now() * .012)) * (move ? .07 : 0);
