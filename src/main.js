@@ -13,8 +13,9 @@ scene.fog = new THREE.Fog(0x9db8c2, 1800, 14500);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 30000);
 camera.position.set(0, 7, 48);
 camera.lookAt(0, 1.2, 36);
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const renderPixelRatio = () => Math.min(devicePixelRatio || 1, 1.1);
+renderer.setPixelRatio(renderPixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = false; // Keep the first playable build stable on a wide range of GPUs.
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -102,21 +103,37 @@ for (let x = -115; x <= 115; x += 19) {
   }
 }
 
-// Keep the player and motorcycle out of building footprints.
-function resolveBuildingCollision(actor, radius) {
+// Spatially index footprints so collision checks inspect nearby buildings only.
+const collisionCellSize = 120;
+const collisionGrid = new Map();
+function rebuildCollisionGrid() {
+  collisionGrid.clear();
   for (const building of buildings) {
-    const halfW = building.w / 2 + radius;
-    const halfD = building.d / 2 + radius;
-    const dx = actor.position.x - building.x;
-    const dz = actor.position.z - building.z;
-    const overlapX = halfW - Math.abs(dx);
-    const overlapZ = halfD - Math.abs(dz);
-    if (overlapX <= 0 || overlapZ <= 0) continue;
-    if (overlapX < overlapZ) {
-      actor.position.x = building.x + Math.sign(dx || 1) * halfW;
-    } else {
-      actor.position.z = building.z + Math.sign(dz || 1) * halfD;
+    const minX = Math.floor((building.x - building.w / 2) / collisionCellSize);
+    const maxX = Math.floor((building.x + building.w / 2) / collisionCellSize);
+    const minZ = Math.floor((building.z - building.d / 2) / collisionCellSize);
+    const maxZ = Math.floor((building.z + building.d / 2) / collisionCellSize);
+    for (let gx = minX; gx <= maxX; gx++) for (let gz = minZ; gz <= maxZ; gz++) {
+      const key = gx + ',' + gz;
+      if (!collisionGrid.has(key)) collisionGrid.set(key, []);
+      collisionGrid.get(key).push(building);
     }
+  }
+}
+function resolveBuildingCollision(actor, radius) {
+  const gx = Math.floor(actor.position.x / collisionCellSize);
+  const gz = Math.floor(actor.position.z / collisionCellSize);
+  const nearby = new Set();
+  for (let x = gx - 1; x <= gx + 1; x++) for (let z = gz - 1; z <= gz + 1; z++) {
+    for (const building of collisionGrid.get(x + ',' + z) || []) nearby.add(building);
+  }
+  for (const building of nearby) {
+    const halfW = building.w / 2 + radius, halfD = building.d / 2 + radius;
+    const dx = actor.position.x - building.x, dz = actor.position.z - building.z;
+    const overlapX = halfW - Math.abs(dx), overlapZ = halfD - Math.abs(dz);
+    if (overlapX <= 0 || overlapZ <= 0) continue;
+    if (overlapX < overlapZ) actor.position.x = building.x + Math.sign(dx || 1) * halfW;
+    else actor.position.z = building.z + Math.sign(dz || 1) * halfD;
   }
 }
 function tree(x, z, scale = 1) {
@@ -353,6 +370,7 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
   if (rasterBasemap) rasterBasemap.visible = true;
   buildings.length = 0;
   buildings.push(...map.collisionBounds);
+  rebuildCollisionGrid();
   realRoadGraph = map.roadGraph || [];
   realTrafficRoutes = (map.roadPaths || []).filter(points => points.length > 4).map(points => {
     const cumulative = [0];
@@ -958,6 +976,6 @@ function animate() {
 animate();
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+  renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(renderPixelRatio());
 });
 notify('Welcome to Kathmandu. Explore freely.');
