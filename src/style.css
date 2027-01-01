@@ -17,3 +17,8 @@
 .navigation-hud span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .navigation-hud button{border:1px solid #49e4d077;background:transparent;color:#b9f8ef;padding:5px 7px;border-radius:3px;font:9px 'DM Mono',monospace;cursor:pointer}
 @media(max-width:700px){.navigation-hud{top:70px;font-size:8px;gap:7px;padding:8px}.map-teleport{padding:6px;font-size:8px}}
+
+/* Motorcycle controls: horn and headlight */
+.mobile-actions #mobile-horn{border-color:#d7b77d;color:#f4d9a4}
+.mobile-actions #mobile-light{border-color:#f1e3ad;color:#fff0b8}
+@media(max-width:700px){.mobile-actions{gap:5px}.mobile-actions button{height:36px;padding:0 11px;font-size:9px}}
