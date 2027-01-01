@@ -263,6 +263,7 @@ loadKathmanduRasterMap(scene).then(result => {
 
 // Replace the placeholder street grid with real OpenStreetMap roads and building footprints.
 let realMapLoaded = false;
+let realTrafficRoutes = [];
 // Never trap the player on a loading screen if public map servers are slow.
 // The procedural prototype remains playable while the real map request continues.
 const mapLoadingFailsafe = setTimeout(() => {
@@ -284,6 +285,11 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
   if (rasterBasemap) rasterBasemap.visible = true;
   buildings.length = 0;
   buildings.push(...map.collisionBounds);
+  realTrafficRoutes = (map.roadPaths || []).filter(points => points.length > 4).map(points => {
+    const cumulative = [0];
+    for (let i = 1; i < points.length; i++) cumulative.push(cumulative[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
+    return { points, cumulative, length: cumulative[cumulative.length - 1] };
+  }).filter(route => route.length > 90);
   bike.position.set(map.spawn.x, getKathmanduElevationAtWorld(map.spawn.x, map.spawn.z), map.spawn.z);
   person.position.copy(bike.position);
   realMapLoaded = true;
@@ -501,7 +507,22 @@ for (let i = 0; i < 8; i++) {
 }
 function updateTraffic(dt) {
   const span = 240;
-  for (const item of traffic) {
+  for (const [index, item] of traffic.entries()) {
+    if (realTrafficRoutes.length) {
+      const route = realTrafficRoutes[index % realTrafficRoutes.length];
+      const direction = item.direction;
+      item.offset = ((item.offset + dt * 8 * direction) % route.length + route.length) % route.length;
+      const distance = direction > 0 ? item.offset : route.length - item.offset;
+      let segmentIndex = 1;
+      while (segmentIndex < route.cumulative.length - 1 && route.cumulative[segmentIndex] < distance) segmentIndex++;
+      const a = route.points[segmentIndex - 1], b = route.points[segmentIndex];
+      const segmentLength = Math.max(.001, route.cumulative[segmentIndex] - route.cumulative[segmentIndex - 1]);
+      const t = THREE.MathUtils.clamp((distance - route.cumulative[segmentIndex - 1]) / segmentLength, 0, 1);
+      const x = THREE.MathUtils.lerp(a.x, b.x, t), z = THREE.MathUtils.lerp(a.z, b.z, t);
+      item.car.position.set(x, getKathmanduElevationAtWorld(x, z), z);
+      item.car.rotation.y = Math.atan2((b.x - a.x) * direction, (b.z - a.z) * direction);
+      continue;
+    }
     item.offset = (item.offset + dt * 10 * item.direction + span * 2) % (span * 2);
     const along = item.offset - span;
     if (item.axis === 'x') {
