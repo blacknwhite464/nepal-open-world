@@ -102,6 +102,7 @@ for (let x = -115; x <= 115; x += 19) {
     house(x + (Math.random() - .5) * 3, z + (Math.random() - .5) * 3, 10 + Math.random() * 4, 10 + Math.random() * 4, 1 + Math.floor(Math.random() * 3), Math.floor(Math.random() * 5));
   }
 }
+rebuildCollisionGrid();
 
 // Spatially index footprints so collision checks inspect nearby buildings only.
 const collisionCellSize = 120;
