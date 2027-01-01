@@ -102,7 +102,6 @@ for (let x = -115; x <= 115; x += 19) {
     house(x + (Math.random() - .5) * 3, z + (Math.random() - .5) * 3, 10 + Math.random() * 4, 10 + Math.random() * 4, 1 + Math.floor(Math.random() * 3), Math.floor(Math.random() * 5));
   }
 }
-rebuildCollisionGrid();
 
 // Spatially index footprints so collision checks inspect nearby buildings only.
 const collisionCellSize = 120;
@@ -137,6 +136,7 @@ function resolveBuildingCollision(actor, radius) {
     else actor.position.z = building.z + Math.sign(dz || 1) * halfD;
   }
 }
+rebuildCollisionGrid();
 function tree(x, z, scale = 1) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); proceduralDecorations.add(g);
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.22, .32, 2.2, 7), mat(0x66503b)); trunk.position.y = 1.1; trunk.castShadow = true; g.add(trunk);
