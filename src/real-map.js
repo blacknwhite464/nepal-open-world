@@ -13,59 +13,61 @@ const VALLEY_BOUNDS = { south: 27.635, west: 85.245, north: 27.775, east: 85.405
 const TILE_ROWS = 2, TILE_COLS = 2; // Four large real-data sectors cover the Kathmandu urban valley.
 // Raster street tiles provide an immediate, recognizable real map even when Overpass vector data is slow.
 export function loadKathmanduRasterMap(scene) {
-  const zoom = 14;
-  const lat = MAP_CENTER.lat, lon = MAP_CENTER.lon;
-  const n = 2 ** zoom;
-  const centerX = (lon + 180) / 360 * n;
-  const latRad = lat * Math.PI / 180;
-  const centerY = (1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2 * n;
   const group = new THREE.Group();
-  group.name = 'REAL_OPENSTREETMAP_RASTER_TILES';
-  const tileMeters = 40075016.686 * Math.cos(latRad) / n;
+  group.name = 'REAL_ESRI_SATELLITE_IMAGERY';
   const loader = new THREE.TextureLoader();
   loader.crossOrigin = 'anonymous';
   const jobs = [];
-  for (let dy = -3; dy <= 3; dy++) {
-    for (let dx = -3; dx <= 3; dx++) {
-      const tx = Math.floor(centerX) + dx;
-      const ty = Math.floor(centerY) + dy;
-      const url = `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`;
-      const x = (tx + 0.5 - centerX) * tileMeters;
-      const z = (centerY - (ty + 0.5)) * tileMeters;
-      // Subdivide each image tile and drape it over the real DEM so hills do not hide the street map.
-      const tileGeo = new THREE.PlaneGeometry(tileMeters, tileMeters, 16, 16);
-      tileGeo.rotateX(-Math.PI / 2);
-      const vertices = tileGeo.getAttribute('position');
-      for (let vertex = 0; vertex < vertices.count; vertex++) {
-        const worldX = x + vertices.getX(vertex);
-        const worldZ = z + vertices.getZ(vertex);
-        vertices.setY(vertex, getKathmanduElevationAtWorld(worldX, worldZ) + 0.22);
+  const addLayer = (zoom, radius, yOffset, label) => {
+    const n = 2 ** zoom;
+    const latRad = MAP_CENTER.lat * Math.PI / 180;
+    const centerX = (MAP_CENTER.lon + 180) / 360 * n;
+    const centerY = (1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2 * n;
+    const tileMeters = 40075016.686 * Math.cos(latRad) / n;
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        const tx = Math.floor(centerX) + dx;
+        const ty = Math.floor(centerY) + dy;
+        const x = (tx + 0.5 - centerX) * tileMeters;
+        const z = (centerY - (ty + 0.5)) * tileMeters;
+        const tileGeo = new THREE.PlaneGeometry(tileMeters, tileMeters, 16, 16);
+        tileGeo.rotateX(-Math.PI / 2);
+        const vertices = tileGeo.getAttribute('position');
+        for (let vertex = 0; vertex < vertices.count; vertex++) {
+          const worldX = x + vertices.getX(vertex);
+          const worldZ = z + vertices.getZ(vertex);
+          vertices.setY(vertex, getKathmanduElevationAtWorld(worldX, worldZ) + yOffset);
+        }
+        vertices.needsUpdate = true;
+        tileGeo.computeVertexNormals();
+        const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const mesh = new THREE.Mesh(tileGeo, material);
+        mesh.position.set(x, 0, z);
+        mesh.name = label + '_' + zoom + '_' + tx + '_' + ty;
+        group.add(mesh);
+        const url = `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+        jobs.push(new Promise(resolve => {
+          loader.load(url, texture => {
+            texture.colorSpace = THREE.SRGBColorSpace;
+            material.map = texture;
+            material.needsUpdate = true;
+            resolve(true);
+          }, undefined, error => {
+            console.warn('Satellite imagery tile failed:', url, error);
+            resolve(false);
+          }));
       }
-      vertices.needsUpdate = true;
-      tileGeo.computeVertexNormals();
-      const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const mesh = new THREE.Mesh(tileGeo, material);
-      mesh.position.set(x, 0, z);
-      group.add(mesh);
-      jobs.push(new Promise(resolve => {
-        loader.load(url, texture => {
-          texture.colorSpace = THREE.SRGBColorSpace;
-          material.map = texture;
-          material.needsUpdate = true;
-          resolve(true);
-        }, undefined, error => {
-          console.warn('OSM raster tile failed:', url, error);
-          resolve(false);
-        });
-      }));
     }
-  }
+  };
+  // Broad lower-resolution imagery covers the whole playable valley. A sharper
+  // zoom-16 layer covers central Kathmandu for street-level riding.
+  addLayer(14, 3, 0.21, 'VALLEY_SATELLITE');
+  addLayer(16, 3, 0.24, 'CENTRAL_KATHMANDU_SATELLITE');
   scene.add(group);
   return Promise.all(jobs).then(results => ({
     group, loadedTiles: results.filter(Boolean).length, totalTiles: results.length
   }));
 }
-
 
 /**
  * Build a real 3D Kathmandu Valley terrain surface from AWS Terrain Tiles
@@ -219,7 +221,11 @@ async function fetchTile(south, west, north, east) {
   throw lastError || new Error('OpenStreetMap tile unavailable');
 }
 
-function roadWidth(highway) {
+function roadWidth(highway, tags = {}) {
+  const taggedWidth = Number.parseFloat(String(tags.width || '').replace(/m$/i, ''));
+  if (Number.isFinite(taggedWidth) && taggedWidth >= 2 && taggedWidth <= 40) return taggedWidth;
+  const lanes = Number.parseFloat(tags.lanes);
+  if (Number.isFinite(lanes) && lanes >= 1 && lanes <= 8) return Math.max(3.2, Math.min(24, lanes * 3.1 + 1.2));
   return ({ motorway: 13, trunk: 11, primary: 10, secondary: 8, tertiary: 7, unclassified: 6, residential: 5.5, living_street: 4.5, service: 3.5, pedestrian: 3.2 })[highway] || 5;
 }
 function segment(group, a, b, width, material, y = null) {
@@ -319,8 +325,8 @@ export async function loadKathmanduOSM(scene) {
   const buildings = new THREE.Group(); buildings.name = 'REAL_OPENSTREETMAP_BUILDING_FOOTPRINTS';
   const greenSpaces = new THREE.Group(); greenSpaces.name = 'REAL_OPENSTREETMAP_GREEN_SPACES';
   const waterways = new THREE.Group(); waterways.name = 'REAL_OPENSTREETMAP_WATERWAYS';
-  const asphalt = new THREE.MeshStandardMaterial({ color: 0x343a3b, roughness: 0.98 });
-  const footpath = new THREE.MeshStandardMaterial({ color: 0x77766e, roughness: 1 });
+  const asphalt = new THREE.MeshStandardMaterial({ color: 0x222a2d, roughness: 0.98, transparent: true, opacity: 0.24, depthWrite: false });
+  const footpath = new THREE.MeshStandardMaterial({ color: 0x77766e, roughness: 1, transparent: true, opacity: 0.18, depthWrite: false });
   const buildingMaterials = [
     new THREE.MeshStandardMaterial({ color: 0xc8b9a5, roughness: 0.94 }),
     new THREE.MeshStandardMaterial({ color: 0xb69b83, roughness: 0.94 }),
@@ -370,7 +376,7 @@ export async function loadKathmanduOSM(scene) {
         if (!oneWay) to.edges.push({ to: from.id, distance });
       }
       const material = tags.highway === 'pedestrian' ? footpath : asphalt;
-      for (let i = 1; i < points.length; i++) { segment(roads, points[i - 1], points[i], roadWidth(tags.highway), material); roadCount++; }
+      for (let i = 1; i < points.length; i++) { segment(roads, points[i - 1], points[i], roadWidth(tags.highway, tags), material); roadCount++; }
       for (const p of points) {
         const distance = Math.hypot(p.x, p.z);
         if (distance < nearest) { nearest = distance; spawn = { x: p.x, z: p.z }; }
