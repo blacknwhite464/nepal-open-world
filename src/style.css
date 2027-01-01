@@ -22,3 +22,6 @@
 .mobile-actions #mobile-horn{border-color:#d7b77d;color:#f4d9a4}
 .mobile-actions #mobile-light{border-color:#f1e3ad;color:#fff0b8}
 @media(max-width:700px){.mobile-actions{gap:5px}.mobile-actions button{height:36px;padding:0 11px;font-size:9px}}
+
+/* Kathmandu road signals and vehicle indicator controls */
+.mobile-actions #mobile-left-indicator,.mobile-actions #mobile-right-indicator{border-color:#e6a34d;color:#ffd08b}
