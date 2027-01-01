@@ -256,6 +256,27 @@ function stopHorn() {
 }
 const fender=new THREE.Mesh(new THREE.TorusGeometry(.48,.075,8,24,Math.PI),red); fender.rotation.y=Math.PI/2; fender.position.set(0,.58,-1.1); bikeFrame.add(fender);
 const tailLamp=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.12),lamp); tailLamp.position.set(0,1.48,1.23); bikeFrame.add(tailLamp);
+// Four amber motorcycle indicators, animated as left/right pairs.
+const indicatorMaterial = new THREE.MeshStandardMaterial({color:0xff9b24,emissive:0xff6a00,emissiveIntensity:.12});
+const bikeIndicators = [];
+for (const z of [-1.18, 1.28]) for (const side of [-1, 1]) {
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(.105,12,8),indicatorMaterial);
+  bulb.position.set(side*.53, z < 0 ? 1.05 : 1.36, z);
+  bikeFrame.add(bulb); bikeIndicators.push({bulb,side});
+}
+let turnSignal = 'off', indicatorBlink = 0;
+function setTurnSignal(direction) {
+  turnSignal = turnSignal === direction ? 'off' : direction;
+  notify(turnSignal === 'off' ? 'Indicators OFF.' : (turnSignal === 'left' ? 'LEFT' : 'RIGHT') + ' indicator ON.');
+}
+function updateIndicators(dt) {
+  indicatorBlink = (indicatorBlink + dt) % 1.05;
+  const lit = indicatorBlink < .52;
+  for (const item of bikeIndicators) {
+    const active = turnSignal !== 'off' && (turnSignal === 'left' ? item.side < 0 : item.side > 0);
+    item.bulb.material.emissiveIntensity = active && lit ? 4.2 : .12;
+  }
+}
 
 // Helmeted rider silhouette so the motorcycle is occupied while driving.
 const rider = new THREE.Group();
@@ -339,6 +360,7 @@ terrainReady.catch(() => null).then(() => loadKathmanduOSM(scene)).then(map => {
     return { points, cumulative, length: cumulative[cumulative.length - 1] };
   }).filter(route => route.length > 90);
   spawnAmbientLife();
+  spawnTrafficSignals();
   bike.position.set(map.spawn.x, getKathmanduElevationAtWorld(map.spawn.x, map.spawn.z), map.spawn.z);
   person.position.copy(bike.position);
   realMapLoaded = true;
@@ -390,6 +412,8 @@ addEventListener('keydown', e => {
   if (k === 'c' && !e.repeat) toggleCamera();
   if (k === 'l' && !e.repeat) toggleHeadlight();
   if (k === 'h' && !e.repeat) startHorn();
+  if (k === 'q' && !e.repeat) setTurnSignal('left');
+  if (k === 'r' && !e.repeat) setTurnSignal('right');
   if (k === 'escape') document.querySelector('#map-panel').classList.remove('open');
 });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); setKey(k, false); if (k === 'h') stopHorn(); });
@@ -405,6 +429,8 @@ document.querySelector('#mobile-brake').addEventListener('pointerup', () => setK
 document.querySelector('#mobile-toggle').addEventListener('click', toggleMode);
 document.querySelector('#mobile-camera')?.addEventListener('click', toggleCamera);
 document.querySelector('#mobile-light')?.addEventListener('click', toggleHeadlight);
+document.querySelector('#mobile-left-indicator')?.addEventListener('click', () => setTurnSignal('left'));
+document.querySelector('#mobile-right-indicator')?.addEventListener('click', () => setTurnSignal('right'));
 const mobileHorn = document.querySelector('#mobile-horn');
 mobileHorn?.addEventListener('pointerdown', e => { e.preventDefault(); startHorn(); });
 for (const eventName of ['pointerup','pointercancel','lostpointercapture']) mobileHorn?.addEventListener(eventName, stopHorn);
@@ -654,19 +680,76 @@ function tryDiscover() {
   if (discovered.size === landmarks.length) notify('Valley explorer complete! All ' + landmarks.length + ' landmarks discovered.');
 }
 const traffic = [];
-const trafficMat = [mat(0xc64d35, .55), mat(0xe0b34e, .55), mat(0x426b83, .55), mat(0xd4d5ca, .55)];
-for (let i = 0; i < 8; i++) {
-  const car = new THREE.Group(); car.name = 'PROCEDURAL_TRAFFIC';
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, .85, 4.1), trafficMat[i % trafficMat.length]);
-  body.position.y = .85; body.castShadow = true; car.add(body);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, .8, 1.9), materials.blue);
-  cabin.position.set(0, 1.55, -.15); car.add(cabin);
-  for (const x of [-1, 1]) for (const z of [-1.35, 1.35]) {
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(.38, .38, .2, 10), rubber);
-    wheel.rotation.z = Math.PI / 2; wheel.position.set(x, .42, z); car.add(wheel);
+const trafficTypes = [
+  {name:'CAR',w:2.05,h:.82,d:4.05,color:0xc64d35,speed:8},
+  {name:'CAR',w:2.05,h:.82,d:4.05,color:0x426b83,speed:8.5},
+  {name:'TAXI',w:2.0,h:.82,d:4.0,color:0xe5b62e,speed:7.5},
+  {name:'TAXI',w:2.0,h:.82,d:4.0,color:0xf0c33d,speed:7.8},
+  {name:'TEMPO',w:1.65,h:1.45,d:2.75,color:0x2f8b67,speed:5.8},
+  {name:'TEMPO',w:1.65,h:1.45,d:2.75,color:0x238b83,speed:6},
+  {name:'BUS',w:2.45,h:2.45,d:7.8,color:0xd6a13c,speed:5.2},
+  {name:'MICROBUS',w:2.05,h:1.65,d:4.8,color:0xd7d8d0,speed:6.5}
+];
+for (let i = 0; i < trafficTypes.length; i++) {
+  const type = trafficTypes[i], car = new THREE.Group(); car.name = 'KATHMANDU_' + type.name;
+  const paint = new THREE.MeshStandardMaterial({color:type.color,roughness:.48,metalness:.18});
+  const body = new THREE.Mesh(new THREE.BoxGeometry(type.w,type.h,type.d),paint);
+  body.position.y = type.h/2 + .28; body.castShadow = true; car.add(body);
+  const cabinH = type.name === 'BUS' ? 1.05 : type.name === 'TEMPO' ? .9 : .72;
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(type.w*.82,cabinH,type.d*.48),new THREE.MeshStandardMaterial({color:0x263f4a,metalness:.25,roughness:.25}));
+  cabin.position.set(0,type.h+.28+cabinH/2-.08,-type.d*.06); car.add(cabin);
+  if (type.name === 'TAXI') {
+    const roofSign = new THREE.Mesh(new THREE.BoxGeometry(.65,.16,.32),new THREE.MeshStandardMaterial({color:0xffefbd,emissive:0x8b641d,emissiveIntensity:.4}));
+    roofSign.position.set(0,type.h+cabinH+.28,-.1); car.add(roofSign);
+  }
+  if (type.name === 'TEMPO') {
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(type.w*1.03,.12,type.d*.9),paint);
+    canopy.position.y = type.h+cabinH+.18; car.add(canopy);
+  }
+  for (const x of [-type.w*.43,type.w*.43]) for (const z of [-type.d*.34,type.d*.34]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(type.name === 'BUS'?.48:.34,type.name === 'BUS'?.48:.34,.18,10),rubber);
+    wheel.rotation.z = Math.PI/2; wheel.position.set(x,.38,z); car.add(wheel);
+  }
+  for (const x of [-type.w*.34,type.w*.34]) {
+    const lampMesh = new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),new THREE.MeshBasicMaterial({color:0xffe5a5}));
+    lampMesh.position.set(x,.58,-type.d/2-.015); car.add(lampMesh);
   }
   scene.add(car);
-  traffic.push({ car, lane: i % 2 ? -2.2 : 2.2, offset: i * 61, direction: i % 2 ? 1 : -1, axis: i % 4 < 2 ? 'x' : 'z' });
+  traffic.push({car,type,lane:i%2?-2.2:2.2,offset:i*61,direction:i%2?1:-1,axis:i%4<2?'x':'z'});
+}
+const trafficSignals = [];
+function spawnTrafficSignals() {
+  if (trafficSignals.length || !realRoadGraph.length) return;
+  const candidates = realRoadGraph.filter(node => (node.edges?.length || 0) >= 3 && Math.hypot(node.x,node.z) < 5200)
+    .sort((a,b) => Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z));
+  const selected = [];
+  for (const node of candidates) {
+    if (selected.every(other => Math.hypot(other.x-node.x,other.z-node.z)>150)) selected.push(node);
+    if (selected.length >= 16) break;
+  }
+  selected.forEach((node,index) => {
+    const group = new THREE.Group(); group.name = 'KATHMANDU_TRAFFIC_SIGNAL';
+    group.position.set(node.x+5,getKathmanduElevationAtWorld(node.x+5,node.z+5),node.z+5);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.11,.15,5.6,8),metal); pole.position.y=2.8; group.add(pole);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(.72,2,.52),blackPaint); head.position.set(0,5.35,0); group.add(head);
+    const lamps=[];
+    for(let j=0;j<3;j++){
+      const light=new THREE.Mesh(new THREE.SphereGeometry(.22,12,8),new THREE.MeshStandardMaterial({color:0x222222,emissive:[0xff2525,0xffbd32,0x32d66e][j],emissiveIntensity:.12}));
+      light.position.set(0,6.02-j*.66,.28); group.add(light); lamps.push(light);
+    }
+    scene.add(group); trafficSignals.push({group,lamps,phase:index*2.1,state:'red',node});
+  });
+}
+function updateTrafficSignals(dt) {
+  for(const signal of trafficSignals){
+    signal.phase=(signal.phase+dt)%22;
+    signal.state=signal.phase<9?'green':signal.phase<10.5?'yellow':'red';
+    const active=signal.state==='green'?2:signal.state==='yellow'?1:0;
+    signal.lamps.forEach((lamp,index)=>{
+      lamp.material.emissiveIntensity=index===active?3.5:.12;
+      lamp.material.color.set(index===active?[0xff2525,0xffbd32,0x32d66e][index]:0x222222);
+    });
+  }
 }
 function updateTraffic(dt) {
   const span = 240;
@@ -674,8 +757,16 @@ function updateTraffic(dt) {
     if (realTrafficRoutes.length) {
       const route = realTrafficRoutes[index % realTrafficRoutes.length];
       const direction = item.direction;
-      item.offset = ((item.offset + dt * 8 * direction) % route.length + route.length) % route.length;
-      const distance = direction > 0 ? item.offset : route.length - item.offset;
+      const speedFactor=item.type?.speed||8;
+      const currentDistance=direction>0?item.offset:route.length-item.offset;
+      let currentSegment=1;
+      while(currentSegment<route.cumulative.length-1&&route.cumulative[currentSegment]<currentDistance)currentSegment++;
+      const currentA=route.points[currentSegment-1],currentB=route.points[currentSegment];
+      const currentT=THREE.MathUtils.clamp((currentDistance-route.cumulative[currentSegment-1])/Math.max(.001,route.cumulative[currentSegment]-route.cumulative[currentSegment-1]),0,1);
+      const currentX=THREE.MathUtils.lerp(currentA.x,currentB.x,currentT),currentZ=THREE.MathUtils.lerp(currentA.z,currentB.z,currentT);
+      const redAhead=trafficSignals.some(signal=>signal.state!=='green'&&Math.hypot(signal.node.x-currentX,signal.node.z-currentZ)<15);
+      if(!redAhead)item.offset=((item.offset+dt*speedFactor*direction)%route.length+route.length)%route.length;
+      const distance=direction>0?item.offset:route.length-item.offset;
       let segmentIndex = 1;
       while (segmentIndex < route.cumulative.length - 1 && route.cumulative[segmentIndex] < distance) segmentIndex++;
       const a = route.points[segmentIndex - 1], b = route.points[segmentIndex];
@@ -833,6 +924,8 @@ function animate() {
     : new THREE.Vector3(actor.position.x + Math.sin(actorHeading) * 2, actor.position.y + 1.2, actor.position.z + Math.cos(actorHeading) * 2);
   camera.lookAt(look);
   updateClock(dt);
+  updateIndicators(dt);
+  updateTrafficSignals(dt);
   updateTraffic(dt);
   updateAmbientLife(dt);
   if (activeNavigation && navigationHud) {
