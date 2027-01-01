@@ -350,12 +350,68 @@ document.querySelector('#mobile-camera')?.addEventListener('click', toggleCamera
 
 // Landmark discovery and ambient traffic systems.
 const landmarks = [
-  { name: 'KATHMANDU DURBAR SQUARE', ...geoToWorld(27.7048, 85.3076), radius: 38, kind: 'pagoda' },
-  { name: 'SWAYAMBHUNATH', ...geoToWorld(27.7149, 85.2906), radius: 55, kind: 'stupa' },
-  { name: 'BOUDHANATH', ...geoToWorld(27.7215, 85.3620), radius: 55, kind: 'stupa' },
-  { name: 'PASHUPATINATH', ...geoToWorld(27.7105, 85.3488), radius: 55, kind: 'pagoda' },
-  { name: 'PATAN DURBAR SQUARE', ...geoToWorld(27.6822, 85.3250), radius: 55, kind: 'pagoda' }
-];
+  { name: 'KATHMANDU DURBAR SQUARE', lat: 27.7048, lon: 85.3076, radius: 38, kind: 'pagoda' },
+  { name: 'SWAYAMBHUNATH (MONKEY TEMPLE)', lat: 27.7149, lon: 85.2906, radius: 55, kind: 'stupa' },
+  { name: 'BOUDHANATH STUPA', lat: 27.7215, lon: 85.3620, radius: 55, kind: 'stupa' },
+  { name: 'PASHUPATINATH TEMPLE', lat: 27.7105, lon: 85.3488, radius: 55, kind: 'pagoda' },
+  { name: 'PATAN DURBAR SQUARE', lat: 27.6822, lon: 85.3250, radius: 55, kind: 'pagoda' },
+  { name: 'BHAKTAPUR DURBAR SQUARE', lat: 27.6729, lon: 85.4280, radius: 55, kind: 'pagoda' },
+  { name: 'CHANGU NARAYAN TEMPLE', lat: 27.7167, lon: 85.4270, radius: 55, kind: 'pagoda' },
+  { name: 'KIRTIPUR', lat: 27.6780, lon: 85.2770, radius: 45, kind: 'pagoda' },
+  { name: 'THAMEL', lat: 27.7150, lon: 85.3120, radius: 40, kind: 'pagoda' },
+  { name: 'GARDEN OF DREAMS', lat: 27.7125, lon: 85.3150, radius: 35, kind: 'pagoda' },
+  { name: 'RANI POKHARI', lat: 27.7078, lon: 85.3152, radius: 35, kind: 'pagoda' },
+  { name: 'DHARAHARA', lat: 27.าท7041, lon: 85.3127, radius: 35, kind: 'pagoda' },
+  { name: 'NARAYANHITI PALACE MUSEUM', lat: 27.7140, lon: 85.3170, radius: 40, kind: 'pagoda' },
+  { name: 'BASANTAPUR HANUMAN DHOKA', lat: 27.7049, lon: 85.3074, radius: 35, kind: 'pagoda' },
+  { name: 'KUMARI GHAR', lat: 27.7046, lon: 85.3080, radius: 30, kind: 'pagoda' },
+  { name: 'AKASH BHAIRAV TEMPLE', lat: 27.7042, lon: 85.3100, radius: 30, kind: 'pagoda' },
+  { name: 'SETOPUL / BAGMATI CORRIDOR', lat: 27.7000, lon: 85.3340, radius: 40, kind: 'pagoda' },
+  { name: 'BUDHANILKANTHA TEMPLE', lat: 27.7808, lon: 85.3620, radius: 55, kind: 'pagoda' },
+  { name: 'KOPAN MONASTERY', lat: 27.7420, lon: 85.3650, radius: 50, kind: 'pagoda' },
+  { name: 'GOKARNA MAHADEV TEMPLE', lat: 27.7350, lon: 85.3820, radius: 45, kind: 'pagoda' },
+  { name: 'SANKHU BAJRAYOGINI', lat: 27.7380, lon: 85.4570, radius: 50, kind: 'pagoda' },
+  { name: 'GODAVARI BOTANICAL GARDEN', lat: 27.5920, lon: 85.3820, radius: 55, kind: 'pagoda' },
+  { name: 'PHULCHOWKI VIEW AREA', lat: 27.5740, lon: 85.3970, radius: 60, kind: 'pagoda' },
+  { name: 'CHOBHAR GORGE', lat: 27.6620, lon: 85.2820, radius: 45, kind: 'pagoda' },
+  { name: 'TAUDAHA LAKE', lat: 27.6450, lon: 85.2850, radius: 45, kind: 'stupa' },
+  { name: 'DAKSHINKALI TEMPLE', lat: 27.5830, lon: 85.2650, radius: 55, kind: 'pagoda' },
+  { name: 'WHITE GUMBA (DRUK AMITABHA)', lat: 27.7240, lon: 85.2550, radius: 55, kind: 'stupa' },
+  { name: 'NAGARJUN / JAMACHO', lat: 27.7380, lon: 85.2800, radius: 55, kind: 'stupa' },
+  { name: 'BHAISepati', lat: 27.6600, lon: 85.3100, radius: 40, kind: 'pagoda' },
+  { name: 'PULCHOWK', lat: 27.6770, lon: 85.3170, radius: 40, kind: 'pagoda' },
+  { name: 'JAWALAKHEL ZOO', lat: 27.6720, lon: 85.3130, radius: 45, kind: 'pagoda' },
+  { name: 'KUpondole', lat: 27.6880, lon: 85.3150, radius: 40, kind: 'pagoda' },
+  { name: 'BALKUMARI', lat: 27.6660, lon: 85.3400, radius: 40, kind: 'pagoda' },
+  { name: 'IMADOL', lat: 27.6600, lon: 85.3500, radius: 40, kind: 'pagoda' },
+  { name: 'SATDOBATO', lat: 27.6580, lon: 85.3240, radius: 40, kind: 'pagoda' },
+  { name: 'BANEPA GATEWAY', lat: 27.6300, lon: 85.5200, radius: 55, kind: 'pagoda' },
+  { name: 'KAMALBINAYAK', lat: 27.6750, lon: 85.4350, radius: 45, kind: 'pagoda' },
+  { name: 'SIDDHA POKHARI', lat: 27.6730, lon: 85.4260, radius: 35, kind: 'pagoda' },
+  { name: 'NAGARKOT VIEWPOINT', lat: 27.7170, lon: 85.5200, radius: 65, kind: 'stupa' }
+].map(place => ({ ...place, ...geoToWorld(place.lat, place.lon) }));
+const placesList = document.querySelector('#map-places');
+if (placesList) {
+  placesList.innerHTML = landmarks.map((place, index) =>
+    '<button class="map-place" type="button" data-landmark="' + index + '">' +
+    '<span>● ' + place.name + '</span><small>' + place.lat.toFixed(4) + '° N · ' + place.lon.toFixed(4) + '° E · TAP TO GO</small></button>'
+  ).join('');
+  placesList.addEventListener('click', event => {
+    const item = event.target.closest('[data-landmark]');
+    if (!item) return;
+    const place = landmarks[Number(item.dataset.landmark)];
+    if (!place) return;
+    const actor = riding ? bike : person;
+    actor.position.set(place.x, getKathmanduElevationAtWorld(place.x, place.z), place.z);
+    if (riding) { speed = 0; heading = 0; }
+    else { walkHeading = 0; }
+    bike.position.copy(actor.position);
+    person.position.copy(actor.position);
+    document.querySelector('#location').textContent = place.name;
+    document.querySelector('#map-panel').classList.remove('open');
+    notify('Navigated to ' + place.name + '.');
+  });
+}
 const SAVE_KEY = 'nepal-open-world-save-v1';
 function loadDiscoveredLandmarks() {
   try {
@@ -425,8 +481,8 @@ function tryDiscover() {
   const mapPlaces = [...document.querySelectorAll('.map-place')];
   const index = landmarks.findIndex(p => p.name === nearest.name);
   if (mapPlaces[index]) mapPlaces[index].classList.add('discovered');
-  notify('Discovered: ' + nearest.name + ' · ' + discovered.size + '/5');
-  if (discovered.size === landmarks.length) notify('Valley explorer complete! All 5 landmarks discovered.');
+  notify('Discovered: ' + nearest.name + ' · ' + discovered.size + '/' + landmarks.length);
+  if (discovered.size === landmarks.length) notify('Valley explorer complete! All ' + landmarks.length + ' landmarks discovered.');
 }
 const traffic = [];
 const trafficMat = [mat(0xc64d35, .55), mat(0xe0b34e, .55), mat(0x426b83, .55), mat(0xd4d5ca, .55)];
