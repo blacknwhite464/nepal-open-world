@@ -495,9 +495,19 @@ export async function loadKathmanduOSM(scene) {
   const buildings = new THREE.Group(); buildings.name = 'REAL_OPENSTREETMAP_BUILDING_FOOTPRINTS';
   const greenSpaces = new THREE.Group(); greenSpaces.name = 'REAL_OPENSTREETMAP_GREEN_SPACES';
   const waterways = new THREE.Group(); waterways.name = 'REAL_OPENSTREETMAP_WATERWAYS';
-  const asphalt = new THREE.MeshStandardMaterial({ color: 0x303538, roughness: 0.98 });
-  const footpath = new THREE.MeshStandardMaterial({ color: 0x8c877b, roughness: 1 });
-  const buildingPalette = [0xc8b9a5, 0xb69b83, 0xd2c9b9, 0x9faaa9, 0xb7a18f, 0x8e7969];
+  // High-contrast, lightly transparent road overlays keep real street geometry
+  // readable over satellite imagery without replacing the underlying map.
+  const asphalt = new THREE.MeshBasicMaterial({
+    color: 0x62696b, transparent: true, opacity: 0.88,
+    side: THREE.DoubleSide, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2
+  });
+  const footpath = new THREE.MeshBasicMaterial({
+    color: 0xd0c6b4, transparent: true, opacity: 0.82,
+    side: THREE.DoubleSide, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -3
+  });
+  const buildingPalette = [0xd8cbbb, 0xc6ad98, 0xe0d8c9, 0xb5c0c0, 0xcab29f, 0xa38d7d];
   const buildingMaterials = new Map();
   const buildingMaterialFor = (tags, index) => {
     const raw = String(tags['building:colour'] || tags.colour || '').trim().toLowerCase();
@@ -521,7 +531,7 @@ export async function loadKathmanduOSM(scene) {
   const solarPanelMatrices = [];
   const rooftopShedMatrices = [];
   const roofGeometries = [];
-  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x777b78, roughness: 0.98, metalness: 0 });
+  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x969a96, roughness: 0.96, metalness: 0, side: THREE.DoubleSide });
   const facadeWindow = new THREE.BoxGeometry(0.92, 1.08, 0.10);
   const balconyGeometry = new THREE.BoxGeometry(1.55, 0.13, 0.58);
   const balconyRailGeometry = new THREE.BoxGeometry(1.55, 0.68, 0.065);
@@ -790,7 +800,7 @@ export async function loadKathmanduOSM(scene) {
   }
   // Mark mapped multi-way intersections with terrain-following paved junction
   // aprons. The OSM graph node is the actual junction location, not a grid guess.
-  const junctionMaterial = new THREE.MeshStandardMaterial({ color: 0x34393b, roughness: 0.99 });
+  const junctionMaterial = new THREE.MeshBasicMaterial({ color: 0x62696b, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
   const junctions = new THREE.Group();
   junctions.name = 'REAL_OSM_ROAD_JUNCTIONS';
   const junctionGeometry = new THREE.CircleGeometry(4.2, 12);
