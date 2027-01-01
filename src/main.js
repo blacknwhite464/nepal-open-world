@@ -731,15 +731,17 @@ const trafficTypes = [
   {name:'TEMPO',w:1.65,h:1.45,d:2.75,color:0x2f8b67,speed:5.8},
   {name:'TEMPO',w:1.65,h:1.45,d:2.75,color:0x238b83,speed:6},
   {name:'BUS',w:2.45,h:2.45,d:7.8,color:0xd6a13c,speed:5.2},
-  {name:'MICROBUS',w:2.05,h:1.65,d:4.8,color:0xd7d8d0,speed:6.5}
+  {name:'MICROBUS',w:2.05,h:1.65,d:4.8,color:0xd7d8d0,speed:6.5},
+  {name:'MOTORCYCLE',w:.72,h:.92,d:1.9,color:0x9e3030,speed:10.5},
+  {name:'MOTORCYCLE',w:.72,h:.92,d:1.9,color:0x284e82,speed:11.2}
 ];
 for (let i = 0; i < trafficTypes.length; i++) {
   const type = trafficTypes[i], car = new THREE.Group(); car.name = 'KATHMANDU_' + type.name;
   const paint = new THREE.MeshStandardMaterial({color:type.color,roughness:.48,metalness:.18});
   const body = new THREE.Mesh(new THREE.BoxGeometry(type.w,type.h,type.d),paint);
   body.position.y = type.h/2 + .28; body.castShadow = true; car.add(body);
-  const cabinH = type.name === 'BUS' ? 1.05 : type.name === 'TEMPO' ? .9 : .72;
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(type.w*.82,cabinH,type.d*.48),new THREE.MeshStandardMaterial({color:0x263f4a,metalness:.25,roughness:.25}));
+  const cabinH = type.name === 'BUS' ? 1.05 : type.name === 'TEMPO' ? .9 : type.name === 'MOTORCYCLE' ? .25 : .72;
+  const cabin = new THREE.Mesh(type.name === 'MOTORCYCLE' ? new THREE.SphereGeometry(.28,10,8) : new THREE.BoxGeometry(type.w*.82,cabinH,type.d*.48),new THREE.MeshStandardMaterial({color:0x263f4a,metalness:.25,roughness:.25}));
   cabin.position.set(0,type.h+.28+cabinH/2-.08,-type.d*.06); car.add(cabin);
   if (type.name === 'TAXI') {
     const roofSign = new THREE.Mesh(new THREE.BoxGeometry(.65,.16,.32),new THREE.MeshStandardMaterial({color:0xffefbd,emissive:0x8b641d,emissiveIntensity:.4}));
@@ -749,7 +751,9 @@ for (let i = 0; i < trafficTypes.length; i++) {
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(type.w*1.03,.12,type.d*.9),paint);
     canopy.position.y = type.h+cabinH+.18; car.add(canopy);
   }
-  for (const x of [-type.w*.43,type.w*.43]) for (const z of [-type.d*.34,type.d*.34]) {
+  const wheelXs = type.name === 'MOTORCYCLE' ? [0] : [-type.w*.43,type.w*.43];
+  const wheelZs = type.name === 'MOTORCYCLE' ? [-type.d*.34,type.d*.34] : [-type.d*.34,type.d*.34];
+  for (const x of wheelXs) for (const z of wheelZs) {
     const wheel = new THREE.Mesh(new THREE.CylinderGeometry(type.name === 'BUS'?.48:.34,type.name === 'BUS'?.48:.34,.18,10),rubber);
     wheel.rotation.z = Math.PI/2; wheel.position.set(x,.38,z); car.add(wheel);
   }
@@ -758,7 +762,7 @@ for (let i = 0; i < trafficTypes.length; i++) {
     lampMesh.position.set(x,.58,-type.d/2-.015); car.add(lampMesh);
   }
   scene.add(car);
-  traffic.push({car,type,lane:i%2?-2.2:2.2,offset:i*61,direction:i%2?1:-1,axis:i%4<2?'x':'z'});
+  traffic.push({car,type,lane:i%2?-2.0:2.0,offset:i*61,direction:i%2?1:-1,axis:i%4<2?'x':'z',velocity:0});
 }
 const trafficSignals = [];
 function spawnTrafficSignals() {
@@ -795,40 +799,38 @@ function updateTrafficSignals(dt) {
   }
 }
 function updateTraffic(dt) {
-  const span = 240;
   for (const [index, item] of traffic.entries()) {
-    if (realTrafficRoutes.length) {
-      const route = realTrafficRoutes[index % realTrafficRoutes.length];
-      const direction = item.direction;
-      const speedFactor=item.type?.speed||8;
-      const currentDistance=direction>0?item.offset:route.length-item.offset;
-      let currentSegment=1;
-      while(currentSegment<route.cumulative.length-1&&route.cumulative[currentSegment]<currentDistance)currentSegment++;
-      const currentA=route.points[currentSegment-1],currentB=route.points[currentSegment];
-      const currentT=THREE.MathUtils.clamp((currentDistance-route.cumulative[currentSegment-1])/Math.max(.001,route.cumulative[currentSegment]-route.cumulative[currentSegment-1]),0,1);
-      const currentX=THREE.MathUtils.lerp(currentA.x,currentB.x,currentT),currentZ=THREE.MathUtils.lerp(currentA.z,currentB.z,currentT);
-      const redAhead=trafficSignals.some(signal=>signal.state!=='green'&&Math.hypot(signal.node.x-currentX,signal.node.z-currentZ)<15);
-      if(!redAhead)item.offset=((item.offset+dt*speedFactor*direction)%route.length+route.length)%route.length;
-      const distance=direction>0?item.offset:route.length-item.offset;
-      let segmentIndex = 1;
-      while (segmentIndex < route.cumulative.length - 1 && route.cumulative[segmentIndex] < distance) segmentIndex++;
-      const a = route.points[segmentIndex - 1], b = route.points[segmentIndex];
-      const segmentLength = Math.max(.001, route.cumulative[segmentIndex] - route.cumulative[segmentIndex - 1]);
-      const t = THREE.MathUtils.clamp((distance - route.cumulative[segmentIndex - 1]) / segmentLength, 0, 1);
-      const x = THREE.MathUtils.lerp(a.x, b.x, t), z = THREE.MathUtils.lerp(a.z, b.z, t);
-      item.car.position.set(x, getKathmanduElevationAtWorld(x, z), z);
-      item.car.rotation.y = Math.atan2((b.x - a.x) * direction, (b.z - a.z) * direction);
-      continue;
+    if (!realTrafficRoutes.length) continue;
+    const route = realTrafficRoutes[index % realTrafficRoutes.length];
+    const direction = item.direction;
+    const distance = direction > 0 ? item.offset : route.length - item.offset;
+    let segmentIndex = 1;
+    while (segmentIndex < route.cumulative.length - 1 && route.cumulative[segmentIndex] < distance) segmentIndex++;
+    const a = route.points[segmentIndex - 1], b = route.points[segmentIndex];
+    const segmentLength = Math.max(.001, route.cumulative[segmentIndex] - route.cumulative[segmentIndex - 1]);
+    const t = THREE.MathUtils.clamp((distance - route.cumulative[segmentIndex - 1]) / segmentLength, 0, 1);
+    const dx = (b.x - a.x) * direction, dz = (b.z - a.z) * direction;
+    const inv = 1 / Math.max(.001, Math.hypot(dx, dz));
+    const normalX = dz * inv, normalZ = -dx * inv;
+    const centerX = THREE.MathUtils.lerp(a.x, b.x, t), centerZ = THREE.MathUtils.lerp(a.z, b.z, t);
+    const x = centerX + normalX * item.lane, z = centerZ + normalZ * item.lane;
+    // Traffic lights and slower vehicles ahead influence acceleration/braking.
+    let targetSpeed = item.type.speed;
+    const redSignal = trafficSignals.some(signal => signal.state !== 'green' &&
+      Math.hypot(signal.node.x - centerX, signal.node.z - centerZ) < 18);
+    if (redSignal) targetSpeed = 0;
+    for (const other of traffic) {
+      if (other === item || other.car.visible === false) continue;
+      if (other.routeIndex !== index % realTrafficRoutes.length) continue;
+      const gap = Math.abs(other.offset - item.offset);
+      if (gap < 10 && gap > 0.1) targetSpeed = Math.min(targetSpeed, Math.max(0, (gap - 3) * 0.8));
     }
-    item.offset = (item.offset + dt * 10 * item.direction + span * 2) % (span * 2);
-    const along = item.offset - span;
-    if (item.axis === 'x') {
-      item.car.position.set(along, 0, item.lane + (item.direction > 0 ? -72 : 0));
-      item.car.rotation.y = item.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
-    } else {
-      item.car.position.set(item.lane + (item.direction > 0 ? 72 : 0), 0, along);
-      item.car.rotation.y = item.direction > 0 ? 0 : Math.PI;
-    }
+    const acceleration = targetSpeed < item.velocity ? 8.5 : 2.2;
+    item.velocity = THREE.MathUtils.damp(item.velocity, targetSpeed, acceleration, dt);
+    item.offset = (item.offset + item.velocity * dt * direction + route.length * 2) % route.length;
+    item.routeIndex = index % realTrafficRoutes.length;
+    item.car.position.set(x, getKathmanduElevationAtWorld(x, z), z);
+    item.car.rotation.y = Math.atan2(dx, dz);
   }
 }
 
