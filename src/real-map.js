@@ -74,6 +74,73 @@ export function loadKathmanduRasterMap(scene) {
   }));
 }
 
+
+/**
+ * Keep high-resolution satellite imagery resident around the player.
+ * Low-resolution valley coverage remains underneath as a seamless fallback.
+ */
+export function updateKathmanduRasterStreaming(group, worldX, worldZ) {
+  if (!group) return;
+  const zoom = 16, radius = 2;
+  const n = 2 ** zoom;
+  const latRad = MAP_CENTER.lat * Math.PI / 180;
+  const centerX = (MAP_CENTER.lon + 180) / 360 * n;
+  const centerY = (1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2 * n;
+  const tileMeters = 40075016.686 * Math.cos(latRad) / n;
+  const centerTileX = Math.floor(centerX + worldX / tileMeters);
+  const centerTileY = Math.floor(centerY - worldZ / tileMeters);
+  const state = group.userData.rasterStream || (group.userData.rasterStream = { tiles: new Map(), center: '' });
+  const key = centerTileX + ':' + centerTileY;
+  if (state.center === key) return;
+  state.center = key;
+  const loader = new THREE.TextureLoader();
+  loader.crossOrigin = 'anonymous';
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const tx = centerTileX + dx, ty = centerTileY + dy;
+      const tileKey = tx + ':' + ty;
+      if (state.tiles.has(tileKey)) continue;
+      const x = (tx + 0.5 - centerX) * tileMeters;
+      const z = (centerY - (ty + 0.5)) * tileMeters;
+      const geometry = new THREE.PlaneGeometry(tileMeters, tileMeters, 12, 12);
+      geometry.rotateX(-Math.PI / 2);
+      const vertices = geometry.getAttribute('position');
+      for (let i = 0; i < vertices.count; i++) {
+        const wx = x + vertices.getX(i), wz = z + vertices.getZ(i);
+        vertices.setY(i, getKathmanduElevationAtWorld(wx, wz) + 0.075);
+      }
+      vertices.needsUpdate = true;
+      geometry.computeVertexNormals();
+      const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, 0, z);
+      mesh.name = 'STREAMED_VALLEY_IMAGERY_' + zoom + '_' + tx + '_' + ty;
+      mesh.frustumCulled = true;
+      group.add(mesh);
+      state.tiles.set(tileKey, { mesh, material, lastUsed: performance.now() });
+      const url = `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+      loader.load(url, texture => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        material.map = texture;
+        material.needsUpdate = true;
+      }, undefined, () => {
+        // Keep the valley basemap visible if a streamed high-resolution tile fails.
+        mesh.visible = false;
+      });
+    }
+  }
+  for (const [tileKey, tile] of state.tiles) {
+    const [tx, ty] = tileKey.split(':').map(Number);
+    if (Math.abs(tx - centerTileX) > radius + 1 || Math.abs(ty - centerTileY) > radius + 1) {
+      group.remove(tile.mesh);
+      tile.mesh.geometry.dispose();
+      tile.material.map?.dispose();
+      tile.material.dispose();
+      state.tiles.delete(tileKey);
+    }
+  }
+}
+
 /**
  * Build a real 3D Kathmandu Valley terrain surface from AWS Terrain Tiles
  * (Terrarium DEM). Heights are decoded from RGB pixels; no hand-made hills.
