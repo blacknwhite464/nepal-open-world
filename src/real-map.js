@@ -393,7 +393,7 @@ export async function loadKathmanduOSM(scene) {
   // Footprints and road geometry remain sourced from the live OSM tiles.
   let googleHeightCount = 0;
   try {
-    const response = await fetch(`${import.meta.env.BASE_URL}data/kathmandu-google-height-by-osm-id.json`, {
+    const response = await fetch(`${import.meta.env.BASE_URL}data/kathmandu_google_height_by_osm_id.json`, {
       signal: AbortSignal.timeout(9000)
     });
     if (response.ok) {
